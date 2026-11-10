@@ -51,12 +51,12 @@ export class RepairParser {
 
     const char = this.peek()
     const currentSchema = this.walker.getSchemaForPath(this.pathStack)
-    const expectedType = currentSchema?.type
 
     // 1. Structured types (supports implicit objects)
     if (
       char === '{' ||
-      (expectedType === 'object' && this.isLookingAtKey(this.pathStack))
+      (RepairParser.declaresObject(currentSchema) &&
+        this.isLookingAtKey(this.pathStack))
     ) {
       return this.consumeObject()
     }
@@ -70,7 +70,9 @@ export class RepairParser {
     const strict = this.tryConsumeStrictValue(char)
     if (strict.ok) {
       if (this.options.coerceTypes && currentSchema) {
-        return this.coerceValue(strict.value, currentSchema)
+        // `raw` is the text the strict parse consumed; coercion to a declared `string`
+        // needs it, because `String(JSON.parse('01234'))` has already dropped the zeros.
+        return this.coerceValue(strict.value, currentSchema, strict.raw)
       }
       return strict.value
     }
@@ -95,7 +97,11 @@ export class RepairParser {
    * is never discarded in favour of greedy capture. This is what guarantees that valid JSON
    * always parses exactly like `JSON.parse`.
    */
-  private tryConsumeStrictValue(char: string): { ok: boolean; value: any } {
+  private tryConsumeStrictValue(char: string): {
+    ok: boolean
+    value: any
+    raw?: string
+  } {
     const startPos = this.pos
 
     let parse: (() => any) | null = null
@@ -110,9 +116,10 @@ export class RepairParser {
 
     try {
       const value = parse()
+      const raw = this.input.slice(startPos, this.pos)
       this.skipWhitespace()
       if (this.isAtDelimiter('structural') || this.pos >= this.input.length) {
-        return { ok: true, value }
+        return { ok: true, value, raw }
       }
     } catch (e) {
       // Malformed token: fall back to greedy capture.
@@ -120,6 +127,19 @@ export class RepairParser {
 
     this.pos = startPos
     return { ok: false, value: undefined }
+  }
+
+  /**
+   * Whether the Schema describes an object at the current path.
+   *
+   * `SchemaWalker` navigates on `type === 'object' || properties`, so implicit-object
+   * detection has to use the same rule: a level that declares `properties` (or a
+   * `type: ['object', ...]` union) is an object even when it never spells out `type`.
+   */
+  private static declaresObject(schema: any): boolean {
+    if (!schema) return false
+    if (Array.isArray(schema.type)) return schema.type.includes('object')
+    return schema.type === 'object' || !!schema.properties
   }
 
   /**
@@ -501,6 +521,11 @@ export class RepairParser {
       if (currentIsArray) return true
       const remaining = this.input.slice(this.pos + 1)
       if (/^\s*[}\]]/.test(remaining)) return true
+      // A comma that closes the last entry of an implicit (brace-less) object ends the
+      // document, so it is a delimiter and not part of the text in front of it. Without
+      // this a stray trailing comma discards an otherwise clean parse (turning `12` into
+      // the captured text `'12'`) and, when it is glued to the value, gets captured with it.
+      if (/^\s*$/.test(remaining)) return true
       return this.isBoundaryAhead(this.pos + 1, mode)
     }
 
@@ -579,8 +604,11 @@ export class RepairParser {
   /**
    * Performs type coercion and semantic repair based on the Schema.
    * Handles fuzzy enum matching, noisy number extraction, and boolean variants.
+   *
+   * @param raw - The exact text the strict JSON path consumed for `val`, when it came from
+   * there. Coercing to `string` uses it so that `{ zip: 01234 }` yields `'01234'`.
    */
-  private coerceValue(val: any, schema: any): any {
+  private coerceValue(val: any, schema: any, raw?: string): any {
     const types = Array.isArray(schema.type)
       ? schema.type
       : schema.type
@@ -606,7 +634,17 @@ export class RepairParser {
       return val
     }
 
-    // 2. Number conversion (handles thousands separators and surrounding text)
+    // 2. String conversion: a declared `string` is how a caller protects a value that only
+    // looks numeric (IDs, zip codes, phone numbers), so the text from the document is
+    // reused rather than the number it parsed to. `null` and structures are left alone:
+    // "null" and "[object Object]" are never what the caller meant.
+    if (types.includes('string')) {
+      if (val === null || typeof val === 'object') return val
+      if (typeof val === 'string') return val
+      return raw !== undefined ? raw.trim() : String(val)
+    }
+
+    // 3. Number conversion (handles thousands separators and surrounding text)
     if (types.includes('number') || types.includes('integer')) {
       // Drop digit-grouping separators, then take the first well-formed numeric token.
       // Scanning for a token instead of trusting the first whitespace-separated chunk is
@@ -620,7 +658,7 @@ export class RepairParser {
       }
     }
 
-    // 3. Boolean conversion (supports yes/no/on/off/1/0)
+    // 4. Boolean conversion (supports yes/no/on/off/1/0)
     if (types.includes('boolean')) {
       const lower = strVal.toLowerCase()
       const trueValues = [

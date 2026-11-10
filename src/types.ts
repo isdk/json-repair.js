@@ -43,11 +43,17 @@ export interface RepairOptions {
    * Whether to coerce values to the type the Schema declares. Enabled by default.
    *
    * - `true` (default): `"Approx. 1,200.50 USD"` becomes `1200.5`, `"yes"` becomes `true`,
-   *   `"Processing!"` becomes the enum entry it fuzzy matches.
+   *   `"Processing!"` becomes the enum entry it fuzzy matches, `12` becomes `"12"` when the
+   *   Schema says `type: 'string'`.
    * - `false`: values are returned exactly as they were parsed.
    *
    * Coercion needs the Schema of the property the value belongs to; a level that declares
    * no types is left alone.
+   *
+   * Coercing to a declared `string` reuses the text the document wrote, not the number it
+   * parsed to, so a leading zero survives: `{ id: 01234 }` becomes `"01234"`.
+   * `null` and structures (`{}` / `[]`) are never stringified - `"null"` and
+   * `"[object Object]"` are not what a `type: 'string'` declaration asks for.
    */
   coerceTypes?: boolean
 

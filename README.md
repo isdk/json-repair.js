@@ -31,6 +31,7 @@ Standard `json-repair` libraries only fix syntax. **@isdk/json-repair** uses you
   - **Fuzzy Enum Matching**: Matches "Processing!" to `"processing"` if defined in Schema enums.
   - **Noisy Number Extraction**: Extracts `1200.5` from `"Approx. 1,200.50 USD"`.
   - **Boolean Variants**: Recognizes `yes/no`, `on/off`, `1/0`, `确定/取消` as booleans.
+  - **Declared Strings Stay Text**: `{ Population: 12 }` against `{ type: 'string' }` yields `"12"`, and the digits are taken from the document, so `{ id: 01234 }` yields `"01234"`.
 - **Implicit Structure Support**: Automatically repairs missing braces in objects and arrays.
 - **Robust Property Boundaries**: quoted keys may contain spaces and punctuation (`"Official language": "Italian"`), and a multi-word key the Schema declares is recognised even when the document leaves it unquoted; a value that parses cleanly is never re-tokenized, so valid JSON round-trips exactly like `JSON.parse`.
 - **Fuzzy Key Matching**: `user_name`, `userName` and `USER NAME` resolve to the property your Schema declares, and the output carries the declared name.
@@ -161,6 +162,8 @@ parser follows are:
 - Consequently, **declaring the `properties` of the current level is the single most effective
   way to steer the repair** — declared keys act as breakpoints for greedy capture, and
   declared `type`/`enum` enable semantic coercion.
+- A level counts as an object when the Schema declares `properties` or `type: 'object'`, so
+  omitting `type: 'object'` does not degrade a brace-less document into a scalar value.
 - If a value may legitimately contain `word:` or `"phrase":`, prefer having the model emit
   properly escaped JSON (then the strict parse wins outright), or declare that level's
   properties in the Schema.
@@ -170,6 +173,10 @@ parser follows are:
 Numeric literals support scientific notation (`1e5`, `-2E2`) as well as the lax LLM forms
 `+5`, `.5` and `5.`. A partial literal such as `1.2.3` is kept as a string and then coerced
 according to the Schema.
+
+A declared `type: 'string'` is honoured in the other direction too: `12` becomes `"12"`, and
+because the text comes from the document rather than the parsed number, a leading zero
+survives (`{ id: 01234 }` → `"01234"`). `null` and structures are never stringified.
 
 ## ⚠️ Known Limitations & Disambiguation
 
@@ -189,7 +196,7 @@ according to the Schema.
 
 | Option                  | Default        | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `coerceTypes`           | `true`         | Converts a value to the type the Schema declares: `"Approx. 1,200.50 USD"` → `1200.5`, `"yes"` → `true`, `"Processing!"` → `"processing"` when the enum says so.                                                                                                                                                                                                                                                                                                                        |
+| `coerceTypes`           | `true`         | Converts a value to the type the Schema declares: `"Approx. 1,200.50 USD"` → `1200.5`, `"yes"` → `true`, `"Processing!"` → `"processing"` when the enum says so, `12` → `"12"` under `type: 'string'` (the digits come from the document, so `{ id: 01234 }` → `"01234"`). `null` and structures are never stringified.                                                                                                                                                                 |
 | `keyMatching`           | `false`        | Resolves incoming keys to the names the Schema declares. `true` ignores case and separators, so `user_name`, `userName` and `USER NAME` all match `userName`; a function `(key, properties) => string \| undefined` decides itself (`undefined` keeps the key as it is). A match renames the key in the output, which also re-enables coercion for that subtree. With `true` it also decides where greedy capture stops: `user_name:` ends a value when the Schema declares `userName`. |
 | `additionalProperties`  | `'keep'`       | `'remove'` drops keys the Schema does not declare. Applied only at levels that do declare `properties` — a free-form level has no “extra” keys and is left untouched. Independent of the JSON Schema keyword `additionalProperties: false`, which is honoured on its own.                                                                                                                                                                                                               |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'` ends greedy capture at any key-shaped token instead of only at declared Schema keys: less risk of one broken value swallowing the rest of the document, at the cost of cutting values short.                                                                                                                                                                                                                                                                           |
