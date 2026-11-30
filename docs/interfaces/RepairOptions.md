@@ -6,7 +6,7 @@
 
 # Interface: RepairOptions
 
-Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/51ba9c939ae687b9da4b8574f2af0af0f31a3c0e/src/types.ts#L4)
+Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L4)
 
 Options for the JSON repair process.
 
@@ -14,50 +14,83 @@ Options for the JSON repair process.
 
 ### additionalProperties?
 
-> `optional` **additionalProperties**: `"keep"` \| `"remove"`
+> `optional` **additionalProperties?**: `"keep"` \| `"remove"`
 
-Defined in: [types.ts:35](https://github.com/isdk/json-repair.js/blob/51ba9c939ae687b9da4b8574f2af0af0f31a3c0e/src/types.ts#L35)
+Defined in: [types.ts:70](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L70)
 
 Defines how to handle properties not defined in the Schema.
 
 - `'keep'` (default): Keeps these extra properties in the output.
-- `'remove'`: Automatically removes properties not found in the Schema.
+- `'remove'`: Drops them. Only applies at a level whose Schema declares `properties`;
+  a free-form level has no "extra" keys and is left untouched.
+
+This option is independent from the JSON Schema keyword `additionalProperties: false`,
+which is respected on its own when validating incoming keys.
 
 ***
 
 ### coerceTypes?
 
-> `optional` **coerceTypes**: `boolean`
+> `optional` **coerceTypes?**: `boolean`
 
-Defined in: [types.ts:27](https://github.com/isdk/json-repair.js/blob/51ba9c939ae687b9da4b8574f2af0af0f31a3c0e/src/types.ts#L27)
+Defined in: [types.ts:58](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L58)
 
-Whether to attempt type coercion based on the Schema.
+Whether to coerce values to the type the Schema declares. Enabled by default.
 
-If `true`, the parser will try to convert values to the expected type (e.g., "123" to 123 for numbers, "yes" to true for booleans).
+- `true` (default): `"Approx. 1,200.50 USD"` becomes `1200.5`, `"yes"` becomes `true`,
+  `"Processing!"` becomes the enum entry it fuzzy matches, `12` becomes `"12"` when the
+  Schema says `type: 'string'`.
+- `false`: values are returned exactly as they were parsed.
+
+Coercion needs the Schema of the property the value belongs to; a level that declares
+no types is left alone.
+
+Coercing to a declared `string` reuses the text the document wrote, not the number it
+parsed to, so a leading zero survives: `{ id: 01234 }` becomes `"01234"`.
+`null` and structures (`{}` / `[]`) are never stringified - `"null"` and
+`"[object Object]"` are not what a `type: 'string'` declaration asks for.
 
 ***
 
 ### keyMatching?
 
-> `optional` **keyMatching**: `boolean` \| (`key`, `properties`) => `string` \| `undefined`
+> `optional` **keyMatching?**: `boolean` \| ((`key`, `properties`) => `string` \| `undefined`)
 
-Defined in: [types.ts:12](https://github.com/isdk/json-repair.js/blob/51ba9c939ae687b9da4b8574f2af0af0f31a3c0e/src/types.ts#L12)
+Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L21)
 
-Fuzzy matching for keys.
+Fuzzy matching of property keys against the Schema's declared `properties`.
 
-- `false` (default): Strict matching against the Schema defined keys.
-- `true`: Allows case-insensitive matching and conversion between snake_case and camelCase.
-- `(key: string, properties: string[]) => string | undefined`: Custom mapping logic to find a matching property name.
+- `false` (default): Only an exactly declared key counts as a match.
+- `true`: Case-insensitive and separator-insensitive matching, so `user_name`,
+  `userName`, `USER-NAME` and `user name` all resolve to the declared key.
+- `(key: string, properties: string[]) => string | undefined`: Custom mapping logic;
+  it receives the incoming key and the declared names, and returns the name to use
+  (or `undefined` to fall back to the incoming key).
+
+A match renames the key to the Schema's name in the output and makes nested Schema
+lookups (and therefore type coercion) work for it.
+It also decides where greedy capture stops: with `true` a separator or case variant of a
+declared key (`user_name:` for `userName`) ends the value in front of it.
+When you reuse a `SchemaWalker`, pass this option to `SchemaWalker.create()`.
 
 ***
 
 ### stringCaptureStrategy?
 
-> `optional` **stringCaptureStrategy**: `"conservative"` \| `"aggressive"`
+> `optional` **stringCaptureStrategy?**: `"conservative"` \| `"aggressive"`
 
-Defined in: [types.ts:20](https://github.com/isdk/json-repair.js/blob/51ba9c939ae687b9da4b8574f2af0af0f31a3c0e/src/types.ts#L20)
+Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L40)
 
-Strategy for greedy string capture when standard JSON parsing fails.
+Strategy for greedy string capture when the strict JSON path failed for a value.
 
-- `'conservative'`: Stops at any text matching the `"key":` pattern.
-- `'aggressive'` (default): Only stops if the key exists in the Schema and its following value type matches the expectations.
+- `'aggressive'` (default): When the Schema declares property names for the current
+  level, the captured value only ends at one of those declared keys. Text that merely
+  looks like `"some words":` stays inside the value.
+- `'conservative'`: Any text matching the `"key":` / `key:` pattern ends the value,
+  which keeps the structure of the document at the cost of cutting values short.
+
+A whitespace-containing key the Schema declares is a breakpoint in both strategies even
+when the document left it unquoted (`{ Capital: Berlin, Official language: Italian }`),
+because it can only be recognised from the declaration.
+Neither strategy affects values that were parsed by the strict JSON path; the
+boundary rules described in the README apply to those unchanged.
