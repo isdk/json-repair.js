@@ -21,11 +21,22 @@
   "repository": "https://github.com/isdk/json-repair.js",
   "bugs": "https://github.com/@isdk/json-repair.js/issues",
   "license": "MIT",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
   "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./dist/index.js"
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build-fast": "tsup",
@@ -42,7 +53,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "release": "pnpm run clean && pnpm run build && git add -f docs && git ci -m 'docs: update API docs' && pnpm dlx commit-and-tag-version -s",
-    "release.alpha": "pnpm run release -- --prerelease alpha"
+    "release.alpha": "pnpm run release -- --prerelease alpha",
+    "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
     "@apidevtools/json-schema-ref-parser": "^15.1.3",
@@ -67,5 +79,15 @@
     "vite": "^7.3.1",
     "vite-tsconfig-paths": "^6.0.5",
     "vitest": "^4.0.18"
-  }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "README.cn.md",
+    "LICENSE-MIT"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "sideEffects": false
 }
