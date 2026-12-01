@@ -754,6 +754,9 @@ export class RepairParser {
     return backslashes % 2 === 0
   }
 
+  /** A token followed by a colon and then a path separator - a scheme or a path, not a key. */
+  private static readonly PATH_NOT_KEY = /^\s*[^\s"',:{}\[\]]+:[/\\]/
+
   /**
    * Is a property boundary (a key followed by ':') ahead of `startPos`?
    *
@@ -776,6 +779,10 @@ export class RepairParser {
 
     const key = this.matchKey(startPos)
     if (key === null) return false
+    // A bare `word:` is key-shaped, but a URL scheme or a Windows path is not a key:
+    // `url: https://x.com/a` holds one value, and reading `https` as a key cuts it in half.
+    // A key the Schema declares still wins, above.
+    if (RepairParser.PATH_NOT_KEY.test(this.input.slice(startPos))) return false
     if (mode === 'structural') return true
     if (this.options.stringCaptureStrategy === 'conservative') return true
     if (this.walker.hasDeclaredProperties(parent)) {
