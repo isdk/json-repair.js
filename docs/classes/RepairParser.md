@@ -6,7 +6,7 @@
 
 # Class: RepairParser
 
-Defined in: [parser.ts:8](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L8)
+Defined in: [parser.ts:8](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/parser.ts#L8)
 
 A state-machine based parser that repairs and extracts structured data from broken JSON strings.
 It uses a JSON Schema to guide the parsing process, especially for handling ambiguous or missing syntax.
@@ -17,7 +17,7 @@ It uses a JSON Schema to guide the parsing process, especially for handling ambi
 
 > **new RepairParser**(`walker`, `options?`): `RepairParser`
 
-Defined in: [parser.ts:21](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L21)
+Defined in: [parser.ts:28](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/parser.ts#L28)
 
 Creates a new RepairParser instance.
 
@@ -47,7 +47,7 @@ Configuration options for the repair process.
 
 > **get** **consumed**(): `number`
 
-Defined in: [parser.ts:34](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L34)
+Defined in: [parser.ts:41](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/parser.ts#L41)
 
 Where the last [parse](#parse) call stopped, as an offset into the trimmed string the
 parser worked on. Whatever follows it is not part of the document - the text a caller
@@ -59,13 +59,29 @@ needs when it wants to know what a repair left behind.
 
 ***
 
+### flags
+
+#### Get Signature
+
+> **get** **flags**(): `ReadonlySet`\<[`RepairFlag`](../type-aliases/RepairFlag.md)\>
+
+Defined in: [parser.ts:46](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/parser.ts#L46)
+
+How the last [parse](#parse) call read the document (see [RepairFlag](../type-aliases/RepairFlag.md)).
+
+##### Returns
+
+`ReadonlySet`\<[`RepairFlag`](../type-aliases/RepairFlag.md)\>
+
+***
+
 ### remainder
 
 #### Get Signature
 
 > **get** **remainder**(): `string`
 
-Defined in: [parser.ts:39](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L39)
+Defined in: [parser.ts:51](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/parser.ts#L51)
 
 The text after the parsed document, as the parser saw it (see [consumed](#consumed)).
 
@@ -79,7 +95,7 @@ The text after the parsed document, as the parser saw it (see [consumed](#consum
 
 > **parse**(`input`): `any`
 
-Defined in: [parser.ts:49](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L49)
+Defined in: [parser.ts:61](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/parser.ts#L61)
 
 Parses the input string and returns the repaired JavaScript object.
 

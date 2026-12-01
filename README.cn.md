@@ -266,6 +266,7 @@ renderValidatorErrors(errors, 6)
 | `onMultiple`            | `'best'`       | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。                                                                                                                                                                             |
 | `onDiscard`             | `'report'`     | `'throw'`：只要修复过程中丢弃了散文或落选片段就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。                                                                                                                                                                                                                                                                          |
 | `wrapArrays`            | `true`         | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。                                                                                                                                             |
+| `dangling`              | `true`         | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`）。设为 `false` 则把残片并入前面的字段（旧版行为）；残片始终会列入 `discarded` 并带上 `dangling-dropped` 标记。                                                                                                                                                                                                              |
 
 ```typescript
 const schema = {

@@ -15,10 +15,22 @@ import type {
   RepairResult,
 } from './types.js'
 
+/** One region, read once: the value, how the parser got there, and what it left inside. */
+interface Fragment {
+  value: any
+  flags: RepairFlag[]
+  leftover: string
+}
+
 interface Scored {
   region: JsonCandidate
   value: any
   errors: ValidationError[]
+  /** How the parser read this fragment (`dangling-dropped`, ...). */
+  read: RepairFlag[]
+  /** Text inside the region that the parser stopped before. */
+  leftover: string
+  /** What the fragment itself looks suspicious of (`empty-required`, ...). */
   suspicion: RepairFlag[]
 }
 
@@ -78,13 +90,15 @@ export async function jsonRepairResult<T = any>(
   // valid JSON comes out exactly as `JSON.parse` would return it: locating fragments is
   // only ever a rescue for text that cannot be parsed as it stands.
   if (options.locate === false || parsesStrictly(trimmed)) {
-    const value = repairValue(trimmed, walker, options)
+    const fragment = repairFragment(trimmed, walker, options)
+    const discarded = fragment.leftover ? [fragment.leftover] : []
+    throwOnDiscard(discarded, options)
     return {
-      value,
-      flags: [],
-      errors: validateValue(value, walker),
+      value: fragment.value,
+      flags: fragment.flags,
+      errors: validateValue(fragment.value, walker),
       candidates: [],
-      discarded: [],
+      discarded: options.onDiscard === 'ignore' ? [] : discarded,
     }
   }
 
@@ -96,7 +110,7 @@ export async function jsonRepairResult<T = any>(
     // return the prose unchanged.
     const parser = new RepairParser(walker, options)
     const value = parser.parse(trimmed)
-    const flags = new Set<RepairFlag>()
+    const flags = new Set<RepairFlag>(parser.flags)
     const discarded: string[] = []
     if (value !== null && typeof value === 'object')
       flags.add('implicit-structure')
@@ -116,12 +130,19 @@ export async function jsonRepairResult<T = any>(
   }
 
   const scored: Scored[] = regions.map((region) => {
-    const value = repairFragment(region.text, walker, options)
-    const { score, flags } = scoreCandidate(value, walker)
-    const errors = validateValue(value, walker)
+    const fragment = repairFragment(region.text, walker, options)
+    const { score, flags } = scoreCandidate(fragment.value, walker)
+    const errors = validateValue(fragment.value, walker)
     score.errors = errors.length
     if (looksLikeSchemaEcho(region.text)) flags.push('schema-echo-detected')
-    return { region: { ...region, score }, value, errors, suspicion: flags }
+    return {
+      region: { ...region, score },
+      value: fragment.value,
+      errors,
+      read: fragment.flags,
+      leftover: fragment.leftover,
+      suspicion: flags,
+    }
   })
 
   const { ordered, duplicates } = orderCandidates(
@@ -143,7 +164,7 @@ export async function jsonRepairResult<T = any>(
     scored.filter((candidate) => candidate !== chosen).map((l) => l.region)
   )
 
-  const flags = new Set<RepairFlag>(chosen.region.flags)
+  const flags = new Set<RepairFlag>([...chosen.region.flags, ...chosen.read])
   if (prose.some((gap) => gap.start < chosen.region.start))
     flags.add('prose-prefix')
   if (prose.some((gap) => gap.start >= chosen.region.end))
@@ -157,7 +178,13 @@ export async function jsonRepairResult<T = any>(
   for (const candidate of scored)
     for (const flag of candidate.suspicion) flags.add(flag)
 
-  const discarded = [...prose.map((gap) => gap.text), ...fragments]
+  // Text the parser stopped before is inside the region it was given, so `discardedText`
+  // cannot see it: it went away too, and it is listed here.
+  const discarded = [
+    ...prose.map((gap) => gap.text),
+    ...fragments,
+    ...(chosen.leftover ? [chosen.leftover] : []),
+  ]
   throwOnDiscard(discarded, options)
 
   return {
@@ -170,33 +197,31 @@ export async function jsonRepairResult<T = any>(
 }
 
 /**
- * Repairs one region, honouring a root that the Schema declares to be an array: a single
- * record the Schema expects inside a list is wrapped, because the structure was declared
+ * Repairs one region and reports how it was read: the flags the parser raised, and the text
+ * inside the region it stopped before (which the caller is owed, see `discarded`). A root the
+ * Schema declares to be an array wraps a single record, because the structure was declared
  * rather than guessed.
  */
 function repairFragment(
   text: string,
   walker: SchemaWalker,
   options: RepairOptions
-): any {
-  const value = repairValue(text, walker, options)
+): Fragment {
+  const parser = new RepairParser(walker, options)
+  let value = parser.parse(text)
   if (
     options.wrapArrays !== false &&
     expectsArrayRoot(walker) &&
     value !== undefined &&
     !Array.isArray(value)
   ) {
-    return [value]
+    value = [value]
   }
-  return value
-}
-
-function repairValue(
-  text: string,
-  walker: SchemaWalker,
-  options: RepairOptions
-): any {
-  return new RepairParser(walker, options).parse(text)
+  const leftover = parser.remainder.trim()
+  const flags = [...parser.flags]
+  if (leftover && !flags.includes('dangling-dropped'))
+    flags.push('unparsed-tail')
+  return { value, flags, leftover }
 }
 
 /**

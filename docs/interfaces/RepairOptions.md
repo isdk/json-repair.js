@@ -6,7 +6,7 @@
 
 # Interface: RepairOptions
 
-Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L4)
+Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L4)
 
 Options for the JSON repair process.
 
@@ -16,7 +16,7 @@ Options for the JSON repair process.
 
 > `optional` **additionalProperties?**: `"keep"` \| `"remove"`
 
-Defined in: [types.ts:70](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L70)
+Defined in: [types.ts:70](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L70)
 
 Defines how to handle properties not defined in the Schema.
 
@@ -33,7 +33,7 @@ which is respected on its own when validating incoming keys.
 
 > `optional` **coerceTypes?**: `boolean`
 
-Defined in: [types.ts:58](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L58)
+Defined in: [types.ts:58](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L58)
 
 Whether to coerce values to the type the Schema declares. Enabled by default.
 
@@ -52,11 +52,28 @@ parsed to, so a leading zero survives: `{ id: 01234 }` becomes `"01234"`.
 
 ***
 
+### dangling?
+
+> `optional` **dangling?**: `boolean`
+
+Defined in: [types.ts:82](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L82)
+
+Whether a key or separator the output was cut off at is dropped or kept.
+
+`{"a": 1, "b`: `true` (default) gives `{ a: 1 }`; `false` gives `{ a: '1, "b' }`, which
+is what earlier versions produced. Keeping is not the more conservative reading - it
+writes the fragment into a field that was already correct - which is why dropping is the
+default. The dropped text is listed in [RepairResult.discarded](RepairResult.md#discarded) and the repair is
+flagged `dangling-dropped`, so nothing disappears without a trace. Only the end of the
+document is affected: a broken key in the middle is syntax to repair, not a fragment.
+
+***
+
 ### keyMatching?
 
 > `optional` **keyMatching?**: `boolean` \| ((`key`, `properties`) => `string` \| `undefined`)
 
-Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L21)
+Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L21)
 
 Fuzzy matching of property keys against the Schema's declared `properties`.
 
@@ -79,7 +96,7 @@ When you reuse a `SchemaWalker`, pass this option to `SchemaWalker.create()`.
 
 > `optional` **locate?**: `boolean`
 
-Defined in: [types.ts:96](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L96)
+Defined in: [types.ts:108](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L108)
 
 Whether to look for the JSON inside the input text first.
 
@@ -97,7 +114,7 @@ Input that already parses as JSON is never touched either way.
 
 > `optional` **onDiscard?**: `"throw"` \| `"report"` \| `"ignore"`
 
-Defined in: [types.ts:123](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L123)
+Defined in: [types.ts:135](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L135)
 
 What to do with text the repair dropped on the floor (prose, fences, losing fragments).
 
@@ -112,7 +129,7 @@ What to do with text the repair dropped on the floor (prose, fences, losing frag
 
 > `optional` **onMultiple?**: `"best"` \| `"last"` \| `"first"` \| `"throw"`
 
-Defined in: [types.ts:113](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L113)
+Defined in: [types.ts:125](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L125)
 
 How to choose when the input contains more than one JSON fragment.
 
@@ -134,7 +151,7 @@ position rule (the last fragment).
 
 > `optional` **stringCaptureStrategy?**: `"conservative"` \| `"aggressive"`
 
-Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L40)
+Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L40)
 
 Strategy for greedy string capture when the strict JSON path failed for a value.
 
@@ -156,7 +173,7 @@ boundary rules described in the README apply to those unchanged.
 
 > `optional` **wrapArrays?**: `boolean`
 
-Defined in: [types.ts:83](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L83)
+Defined in: [types.ts:95](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L95)
 
 Whether a record the Schema expects inside a list is read as one item: a single object
 under a root `array` becomes `[object]`, and sibling records written side by side

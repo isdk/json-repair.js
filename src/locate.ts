@@ -22,6 +22,17 @@ import type { LocatedJson, RepairFlag } from './types.js'
 const FENCE_BEFORE = /(?:```|~~~)[ \t]*[A-Za-z0-9+_-]*\s*$/
 const FENCE_AFTER = /^\s*(?:```|~~~)/
 
+/**
+ * Whether the items of a root array are records. Adjacent regions are only joined into one
+ * document when they are: the parser continues a list of records after its bracket closed
+ * (`[{...}] {...}`), and joining lists of anything else would hand it text it cannot read.
+ */
+function declaresRecordItems(walker: SchemaWalker): boolean {
+  const items = walker.getSchemaForPath([0])
+  if (!items) return false
+  return items.type === 'object' || !!items.properties
+}
+
 /** Whether the Schema expects an array at the root of the document. */
 export function expectsArrayRoot(walker: SchemaWalker): boolean {
   const root = walker.getSchemaForPath([])
@@ -56,7 +67,7 @@ export function locateJsonCandidates(
   }
 
   const grouped =
-    walker && expectsArrayRoot(walker)
+    walker && expectsArrayRoot(walker) && declaresRecordItems(walker)
       ? mergeAdjacentRecords(text, regions)
       : regions
   return grouped.map((region) => annotate(text, region))

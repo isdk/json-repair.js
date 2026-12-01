@@ -1,5 +1,5 @@
 import { SchemaWalker } from './walker/index.js'
-import { RepairOptions, JSONPath } from './types.js'
+import type { RepairFlag, RepairOptions, JSONPath } from './types.js'
 
 /**
  * A state-machine based parser that repairs and extracts structured data from broken JSON strings.
@@ -11,6 +11,13 @@ export class RepairParser {
   private pathStack: JSONPath = []
   private walker: SchemaWalker
   private options: RepairOptions
+  private readFlags = new Set<RepairFlag>()
+  /**
+   * Where a fragment the output never finished begins, once the parser has decided it is one.
+   * Every enclosing container stops there rather than reading the fragment as a member of its
+   * own, so one decision is not re-litigated at each nesting level.
+   */
+  private danglingAt: number | null = null
 
   /**
    * Creates a new RepairParser instance.
@@ -35,6 +42,11 @@ export class RepairParser {
     return this.pos
   }
 
+  /** How the last {@link parse} call read the document (see {@link RepairFlag}). */
+  get flags(): ReadonlySet<RepairFlag> {
+    return this.readFlags
+  }
+
   /** The text after the parsed document, as the parser saw it (see {@link consumed}). */
   get remainder(): string {
     return this.input.slice(this.pos)
@@ -52,6 +64,8 @@ export class RepairParser {
     this.pathStack = []
     this.cachedPath = null
     this.cachedDeclaredKeys = []
+    this.readFlags.clear()
+    this.danglingAt = null
     return this.consumeValue()
   }
 
@@ -144,7 +158,14 @@ export class RepairParser {
       const value = parse()
       const raw = this.input.slice(startPos, this.pos)
       this.skipWhitespace()
-      if (this.isAtDelimiter('structural') || this.pos >= this.input.length) {
+      // A string that ran to the end of the input without its closing quote is a value that
+      // was cut off: a comma inside it belongs to the value, and no key follows it.
+      const terminated =
+        (char !== '"' && char !== "'") || RepairParser.closesString(raw)
+      if (
+        this.isAtDelimiter('structural', terminated) ||
+        this.pos >= this.input.length
+      ) {
         return { ok: true, value, raw }
       }
     } catch (e) {
@@ -178,6 +199,14 @@ export class RepairParser {
     this.skipWhitespace()
 
     while (this.pos < this.input.length && this.peek() !== '}') {
+      // A key the output never finished. The object ends here and the fragment is left
+      // unconsumed, so the caller can see it in `RepairResult.discarded`.
+      if (this.isDanglingTail()) {
+        this.danglingAt = this.pos
+        this.readFlags.add('dangling-dropped')
+        break
+      }
+      if (this.danglingAt !== null && this.pos >= this.danglingAt) break
       const lastPos = this.pos
       if (
         !hasBraces &&
@@ -309,6 +338,8 @@ export class RepairParser {
         continue
       }
       if (this.peek() === '}') break
+      // A fragment an inner container already called unfinished is not another item.
+      if (this.danglingAt !== null && this.pos >= this.danglingAt) break
       const lastPos = this.pos
       this.pathStack.push(index)
       try {
@@ -418,8 +449,9 @@ export class RepairParser {
       // Top-level structural delimiters (comma, closing brace/bracket, or next key)
       // always break greedy capture if we are NOT inside a nested structure (stack is empty).
       // This prioritization handles cases with broken/unescaped quotes by ensuring
-      // we stop at valid JSON boundaries.
-      if (stack.length === 0 && this.isAtDelimiter('greedy')) {
+      // we stop at valid JSON boundaries. Inside a quoted run a comma is part of the text,
+      // and "the key after it was never finished" is not a reading available there.
+      if (stack.length === 0 && this.isAtDelimiter('greedy', !inQuote)) {
         break
       }
 
@@ -581,7 +613,10 @@ export class RepairParser {
   /**
    * Probes whether the current position marks a structural delimiter (end or next property).
    */
-  private isAtDelimiter(mode: 'structural' | 'greedy' = 'greedy'): boolean {
+  private isAtDelimiter(
+    mode: 'structural' | 'greedy' = 'greedy',
+    allowDanglingTail = true
+  ): boolean {
     if (this.pos >= this.input.length) return true
     const char = this.peek()
     if (char === '}' || char === ']') return true
@@ -598,6 +633,9 @@ export class RepairParser {
       // this a stray trailing comma discards an otherwise clean parse (turning `12` into
       // the captured text `'12'`) and, when it is glued to the value, gets captured with it.
       if (/^\s*$/.test(remaining)) return true
+      // A key that never got its colon is neither the next entry nor part of the value in
+      // front of the comma: the document stopped there, and the value keeps its own text.
+      if (allowDanglingTail && this.isDanglingTail(this.pos + 1)) return true
       return this.isBoundaryAhead(this.pos + 1, mode)
     }
 
@@ -641,6 +679,33 @@ export class RepairParser {
     let key = match[1] ?? match[2] ?? match[3]
     if (quoted) key = key.replace(/\\(["'\\])/g, '$1')
     return key
+  }
+
+  /**
+   * Whether the document ends with a key that never got its colon or value:
+   * `{"a": 1, "b`. Closing brackets may follow the name, because a model can close the
+   * container and still leave the key hanging. Off with {@link RepairOptions.dangling}.
+   */
+  private static readonly DANGLING_TAIL =
+    /^\s*("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|[^\s"',:{}\[\]]+)\s*[}\]]*\s*$/
+
+  private isDanglingTail(startPos: number = this.pos): boolean {
+    if (this.options.dangling === false) return false
+    const tail = RepairParser.DANGLING_TAIL.exec(this.input.slice(startPos))
+    if (!tail) return false
+    const token = tail[1]
+    // A bare number after a comma continues the value in front of it - `{ Population: 12,000 }`
+    // is one text, not a field and a key the model forgot to finish.
+    return token[0] === '"' || token[0] === "'" || !/^[\d.+-]+$/.test(token)
+  }
+
+  /** Whether `raw` is a string literal that closed itself (ran to input end: it did not). */
+  private static closesString(raw: string): boolean {
+    const quote = raw[0]
+    if (raw.length < 2 || raw[raw.length - 1] !== quote) return false
+    let backslashes = 0
+    for (let i = raw.length - 2; i >= 0 && raw[i] === '\\'; i--) backslashes++
+    return backslashes % 2 === 0
   }
 
   /**

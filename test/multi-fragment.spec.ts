@@ -77,6 +77,15 @@ describe('sibling records where the Schema expects an array', () => {
     expect(result.flags).toContain('sibling-objects-merged')
   })
 
+  it('does not merge lists of scalars into one document', async () => {
+    const numbers = { type: 'array', items: { type: 'number' } }
+    const result = await jsonRepairResult('[1, 2][3, 4]', numbers)
+    // Only records the Schema declares as items continue a list; two lists of numbers stay
+    // two candidates, and the ranking decides - with the loser reported.
+    expect(result.value).toEqual([3, 4])
+    expect(result.discarded).toEqual(['[1, 2]'])
+  })
+
   it('does not merge fragments that prose separates', async () => {
     const result = await jsonRepairResult(
       'Draft: {"name": "Noah", "age": 30}\nFinal answer:\n{"name": "Ada", "age": 25, "extra": 1}',

@@ -72,9 +72,9 @@ describe('open gaps in the same corpus', () => {
     })
   })
 
-  // Cut off right after a key, the key's own text is still inside the previous value
-  // (`a = '1, "b'`); the document should end where it stopped.
-  it.fails('ends the document where the output was cut off', async () => {
+  // Closed by `dangling` (on by default): the fragment at the end is reported in
+  // `discarded` instead of being written into the field before it.
+  it('ends the document where the output was cut off', async () => {
     expect(await jsonRepair('{"a": 1, "b')).toEqual({ a: 1 })
   })
 })

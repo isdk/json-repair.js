@@ -70,6 +70,18 @@ export interface RepairOptions {
   additionalProperties?: 'keep' | 'remove'
 
   /**
+   * Whether a key or separator the output was cut off at is dropped or kept.
+   *
+   * `{"a": 1, "b`: `true` (default) gives `{ a: 1 }`; `false` gives `{ a: '1, "b' }`, which
+   * is what earlier versions produced. Keeping is not the more conservative reading - it
+   * writes the fragment into a field that was already correct - which is why dropping is the
+   * default. The dropped text is listed in {@link RepairResult.discarded} and the repair is
+   * flagged `dangling-dropped`, so nothing disappears without a trace. Only the end of the
+   * document is affected: a broken key in the middle is syntax to repair, not a fragment.
+   */
+  dangling?: boolean
+
+  /**
    * Whether a record the Schema expects inside a list is read as one item: a single object
    * under a root `array` becomes `[object]`, and sibling records written side by side
    * (`{...} {...}`, or the same without braces) become the items of that list.
@@ -155,6 +167,10 @@ export type RepairFlag =
   | 'ambiguous-candidates'
   | 'empty-required'
   | 'schema-echo-detected'
+  /** A key the output never finished was dropped; its text is in `discarded`. */
+  | 'dangling-dropped'
+  /** The parser stopped before the end of the region it was given. */
+  | 'unparsed-tail'
 
 /**
  * How well one fragment fits the Schema. Compared in this order:
