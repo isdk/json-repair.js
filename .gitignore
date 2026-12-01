@@ -30,3 +30,4 @@ dev.md
 *.njsproj
 *.sln
 *.sw?
+coverage/
