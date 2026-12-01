@@ -6,7 +6,7 @@
 
 # Interface: RepairOptions
 
-Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L4)
+Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L4)
 
 Options for the JSON repair process.
 
@@ -16,7 +16,7 @@ Options for the JSON repair process.
 
 > `optional` **additionalProperties?**: `"keep"` \| `"remove"`
 
-Defined in: [types.ts:70](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L70)
+Defined in: [types.ts:70](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L70)
 
 Defines how to handle properties not defined in the Schema.
 
@@ -33,7 +33,7 @@ which is respected on its own when validating incoming keys.
 
 > `optional` **coerceTypes?**: `boolean`
 
-Defined in: [types.ts:58](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L58)
+Defined in: [types.ts:58](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L58)
 
 Whether to coerce values to the type the Schema declares. Enabled by default.
 
@@ -56,7 +56,7 @@ parsed to, so a leading zero survives: `{ id: 01234 }` becomes `"01234"`.
 
 > `optional` **comments?**: `boolean` \| [`CommentStyle`](../type-aliases/CommentStyle.md)[]
 
-Defined in: [types.ts:109](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L109)
+Defined in: [types.ts:109](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L109)
 
 Which comment styles are skipped, and only where a member is expected: between two
 fields, after `{` or `[`, before a closing bracket, and after a completed value.
@@ -81,7 +81,7 @@ switch on is what prevents that. Emits `comment-skipped`.
 
 > `optional` **dangling?**: `boolean`
 
-Defined in: [types.ts:144](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L144)
+Defined in: [types.ts:145](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L145)
 
 Whether a key or separator the output was cut off at is dropped or kept.
 
@@ -89,8 +89,9 @@ Whether a key or separator the output was cut off at is dropped or kept.
 fragment written into a field that was already correct, which is exactly what this option
 exists to prevent. Dropping is the default, and the dropped text is listed in
 [RepairResult.discarded](RepairResult.md#discarded) and flagged `dangling-dropped`, so nothing disappears
-without a trace. Only the end of the document is affected: a broken key in the middle is
-syntax to repair, not a fragment.
+without a trace. Only the fragment is dropped: the container closes and a record written
+after it is still read, so `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`. A
+broken key with a value after it is syntax to repair, not a fragment, and is left alone.
 
 ***
 
@@ -98,7 +99,7 @@ syntax to repair, not a fragment.
 
 > `optional` **keyMatching?**: `boolean` \| ((`key`, `properties`) => `string` \| `undefined`)
 
-Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L21)
+Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L21)
 
 Fuzzy matching of property keys against the Schema's declared `properties`.
 
@@ -121,7 +122,7 @@ When you reuse a `SchemaWalker`, pass this option to `SchemaWalker.create()`.
 
 > `optional` **literals?**: `boolean` \| [`LiteralDialect`](../type-aliases/LiteralDialect.md)[]
 
-Defined in: [types.ts:132](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L132)
+Defined in: [types.ts:132](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L132)
 
 Which bare tokens (tokens with no quotes around them) are read as a literal of another
 language.
@@ -149,7 +150,7 @@ Emits `non-json-literal`.
 
 > `optional` **locate?**: `boolean`
 
-Defined in: [types.ts:170](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L170)
+Defined in: [types.ts:171](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L171)
 
 Whether to look for the JSON inside the input text first.
 
@@ -167,7 +168,7 @@ Input that already parses as JSON is never touched either way.
 
 > `optional` **onDiscard?**: `"throw"` \| `"report"` \| `"ignore"`
 
-Defined in: [types.ts:197](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L197)
+Defined in: [types.ts:198](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L198)
 
 What to do with text the repair dropped on the floor (prose, fences, losing fragments).
 
@@ -182,7 +183,7 @@ What to do with text the repair dropped on the floor (prose, fences, losing frag
 
 > `optional` **onMultiple?**: `"best"` \| `"last"` \| `"first"` \| `"throw"`
 
-Defined in: [types.ts:187](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L187)
+Defined in: [types.ts:188](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L188)
 
 How to choose when the input contains more than one JSON fragment.
 
@@ -204,7 +205,7 @@ position rule (the last fragment).
 
 > `optional` **stringCaptureStrategy?**: `"conservative"` \| `"aggressive"`
 
-Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L40)
+Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L40)
 
 Strategy for greedy string capture when the strict JSON path failed for a value.
 
@@ -226,7 +227,7 @@ boundary rules described in the README apply to those unchanged.
 
 > `optional` **unescapedQuotes?**: `"keep"` \| `"declared"` \| `"lookahead"`
 
-Defined in: [types.ts:89](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L89)
+Defined in: [types.ts:89](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L89)
 
 Where a quoted value ends when the model left one of its quotes unescaped -
 `{"t": "The "Best" Paper", "y": 2020}`.
@@ -250,7 +251,7 @@ and only a quoted value it could not close comes here. Emits `unescaped-quote-in
 
 > `optional` **wrapArrays?**: `boolean`
 
-Defined in: [types.ts:157](https://github.com/isdk/json-repair.js/blob/f28938c83b3088ab669e3c0af3a0272e99c42404/src/types.ts#L157)
+Defined in: [types.ts:158](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L158)
 
 Whether a record the Schema expects inside a list is read as one item: a single object
 under a root `array` becomes `[object]`, and sibling records written side by side
