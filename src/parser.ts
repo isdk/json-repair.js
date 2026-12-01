@@ -685,6 +685,71 @@ export class RepairParser {
   }
 
   /**
+   * The single-character escapes JSON defines.
+   */
+  private static readonly ESCAPE_MAP: Record<string, string> = {
+    '"': '"',
+    '\\': '\\',
+    '/': '/',
+    b: '\b',
+    f: '\f',
+    n: '\n',
+    r: '\r',
+    t: '\t',
+  }
+
+  /**
+   * Reads one escape sequence, backslash included.
+   *
+   * A valid JSON escape decodes exactly as `JSON.parse` decodes it, so a document that parses
+   * cleanly never loses what it wrote. `\uXXXX` is decoded one code unit at a time, which makes
+   * a surrogate pair come out as the astral character without extra handling - and leaves an
+   * unpaired surrogate where `JSON.parse` leaves it.
+   *
+   * Past JSON, two lenient rules cover what models actually write:
+   * - `\xNN` (the JSON5-style hex escape) decodes to the character it names. Dropping the
+   *   backslash instead, as an unknown escape does, would leave the letters of the escape in
+   *   the value (`"a\xa0b"` -> `axa0b`).
+   * - any other escape is unwrapped (`"\$10"` -> `$10`), the way JSON5 treats an escape of a
+   *   character that never needs one.
+   *
+   * Decoding stops there: a decoded or literal NBSP, a zero-width character, a smart quote all
+   * stay in the value. Rewriting those would change the model's content, not repair its syntax.
+   */
+  private consumeEscape(): string {
+    this.next() // the backslash
+    if (this.pos >= this.input.length) return '\\'
+
+    const char = this.next()
+    const mapped = RepairParser.ESCAPE_MAP[char]
+    if (mapped !== undefined) return mapped
+
+    if (char === 'u') {
+      const code = this.readHex(4)
+      if (code !== null) return String.fromCharCode(code)
+    } else if (char === 'x') {
+      const code = this.readHex(2)
+      if (code !== null) return String.fromCharCode(code)
+    }
+    return char
+  }
+
+  /**
+   * Reads `count` hexadecimal digits, consuming them only when all `count` are digits, so an
+   * incomplete escape leaves the rest of the text to the caller.
+   */
+  private readHex(count: number): number | null {
+    let value = 0
+    for (let i = 0; i < count; i++) {
+      const digit = parseInt(this.input[this.pos + i], 16)
+      if (Number.isNaN(digit)) return null
+      value = value * 16 + digit
+    }
+    this.pos += count
+    return value
+  }
+
+  /**
    * Consumes a standard JSON string.
    */
   private consumeString(): string {
@@ -692,8 +757,7 @@ export class RepairParser {
     let str = ''
     while (this.pos < this.input.length && this.peek() !== quote) {
       if (this.peek() === '\\') {
-        this.next()
-        if (this.pos < this.input.length) str += this.next()
+        str += this.consumeEscape()
       } else {
         str += this.next()
       }

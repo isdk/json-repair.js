@@ -10,12 +10,14 @@ describe('jsonRepair Edge Cases', () => {
     },
   }
 
-  it('should handle escaped characters', async () => {
+  it('keeps a raw newline, an unescaped inner quote and an unknown escape inside strings', async () => {
+    // The document writes a literal newline, an unescaped inner quote and an `\d` escape.
+    // Escape decoding itself is specified in string-escapes.spec.ts.
     const input = '{ "name": "John\nDoe", "tags": ["a\"b", "c\\d"] }'
     const result = await jsonRepair(input, schema)
     expect(result).toEqual({
       name: 'John\nDoe',
-      tags: ['a"b', 'c\d'],
+      tags: ['a"b', 'cd'], // an unknown escape is unwrapped, so the backslash is gone
     })
   })
 
