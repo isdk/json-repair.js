@@ -128,6 +128,26 @@ export class RepairParser {
     const char = this.peek()
     const currentSchema = this.walker.getSchemaForPath(this.pathStack)
 
+    // The depth of the document is bounded before recursing into it: the parser, the
+    // validator and the candidate scorer all walk the structure recursively, and a document
+    // nested deeper than the host stack would end in `RangeError`, which is not an outcome the
+    // caller can report on. At the limit the parse stops here - the containers above close as
+    // usual, the text never read is listed in `discarded`, and `nesting-limited` says why the
+    // answer came back shallow.
+    if (
+      this.pathStack.length >= RepairParser.MAX_NESTING &&
+      (char === '[' ||
+        char === '{' ||
+        (this.options.wrapArrays !== false &&
+          RepairParser.declaresArray(currentSchema) &&
+          this.isLookingAtKey([...this.pathStack, 0])) ||
+        (RepairParser.declaresObject(currentSchema) &&
+          this.isLookingAtKey(this.pathStack)))
+    ) {
+      this.readFlags.add('nesting-limited')
+      return undefined
+    }
+
     // 1. Structured types (supports implicit objects)
     if (char === '[') {
       return this.consumeArray()
@@ -407,6 +427,13 @@ export class RepairParser {
     this.pos = startPos
     return { ok: false, value: undefined }
   }
+
+  /**
+   * How deep a document the parser reads. The host stack overflows somewhere around 2,500
+   * levels of this recursion; 1,000 leaves room for the validator and the scorer, which walk
+   * the same structure, and is far past any document a model writes.
+   */
+  private static readonly MAX_NESTING = 1000
 
   /**
    * Whether the Schema describes an object at the current path.

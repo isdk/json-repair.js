@@ -241,6 +241,8 @@ export type JSONPath = (string | number)[]
  * - Content suspicions: `empty-required` (a `required` string field satisfied by `""` -
  *   schema-valid and information-free), `schema-echo-detected` (the model reproduced the
  *   Schema instead of filling it in)
+ * - Limits reached: `nesting-limited` (a document deeper than the parser reads, with the text
+ *   it never reached listed in `discarded`)
  */
 /** A comment style. See {@link RepairOptions.comments}. */
 export type CommentStyle = 'line' | 'block' | 'hash'
@@ -279,6 +281,12 @@ export type RepairFlag =
   | 'dangling-dropped'
   /** The parser stopped before the end of the region it was given. */
   | 'unparsed-tail'
+  /**
+   * The document is nested deeper than the parser reads (1,000 levels). The value came back as
+   * far as the parser went and {@link RepairResult.discarded} holds the text it never reached -
+   * the alternative was a stack overflow, which is not an outcome a caller can report on.
+   */
+  | 'nesting-limited'
 
 /**
  * How well one fragment fits the Schema. Compared in this order:
