@@ -54,6 +54,12 @@ export interface RepairOptions {
    * parsed to, so a leading zero survives: `{ id: 01234 }` becomes `"01234"`.
    * `null` and structures (`{}` / `[]`) are never stringified - `"null"` and
    * `"[object Object]"` are not what a `type: 'string'` declaration asks for.
+   *
+   * A coercion that keeps part of a value and gives up the text around it says so:
+   * `coerced-text-dropped`. A unit given up that way (`Approx. USD`) is the option doing its
+   * job; text long enough to read as a sentence is listed in {@link RepairResult.discarded}
+   * too, because greedy capture can run a value into prose the model wrote after it
+   * (`age: 30\n\nHope this helps!}` -> `30`) and the sentence would otherwise leave no trace.
    */
   coerceTypes?: boolean
 
@@ -239,7 +245,8 @@ export type JSONPath = (string | number)[]
  * - Input shape: `markdown-fence`, `prose-prefix`, `trailing-chatter`,
  *   `implicit-structure`, `truncated-candidate`
  * - Decisions taken: `sibling-objects-merged`, `extra-fragments-dropped`,
- *   `duplicate-candidates`, `ambiguous-candidates`
+ *   `duplicate-candidates`, `ambiguous-candidates`, `coerced-text-dropped` (a coercion gave up
+ *   the text around the value it kept)
  * - Content suspicions: `empty-required` (a `required` string field satisfied by `""` -
  *   schema-valid and information-free), `schema-echo-detected` (the model reproduced the
  *   Schema instead of filling it in)
@@ -289,6 +296,14 @@ export type RepairFlag =
   | 'dangling-dropped'
   /** The parser stopped before the end of the region it was given. */
   | 'unparsed-tail'
+  /**
+   * A coercion kept part of a value and gave up the text around it (`"Approx. 1,200.50 USD"`
+   * -> `1200.5` gives up `Approx. USD`). Giving a unit up is what
+   * {@link RepairOptions.coerceTypes} is for, so only text that reads as a sentence rather than
+   * a qualifier is listed in {@link RepairResult.discarded} as well - three words, or twenty
+   * characters with no space to count them by.
+   */
+  | 'coerced-text-dropped'
   /**
    * The document is nested deeper than the parser reads (1,000 levels). The value came back as
    * far as the parser went and {@link RepairResult.discarded} holds the text it never reached -

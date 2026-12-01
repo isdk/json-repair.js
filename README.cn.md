@@ -138,8 +138,8 @@ await jsonRepair('Here you go:\nname: Ada', schema)
 - 定位扫描感知引号与括号配平，所以 `{ "code": "```json\n{}\n```" }` 的内容完好无损——
   而一个剥离围栏的正则会把 `{}` 交给你。
 - 已经能解析的输入永远不会被重新定位，这正是「合法 JSON 与 `JSON.parse` 结果完全一致」的前提。
-- 被丢掉的内容都会列在 `discarded` 里；`onDiscard: 'throw'` 会让任何有丢弃的修复直接失败，
-  供丢不起内容的调用方使用。
+- 定位阶段丢掉的内容——包裹散文、围栏、落选片段——都会列在 `discarded` 里；`onDiscard: 'throw'` 会让任何有丢弃的修复直接失败，
+  供丢不起内容的调用方使用。强制转换在值内部舍掉的文本则由 flag 报告，规则见[注意事项与歧义说明](#-注意事项与歧义说明)。
 
 ### 多个 JSON 片段
 
@@ -188,7 +188,7 @@ renderValidatorErrors(errors, 6)
 
 重试也看不见占位符。`"name": ""` 满足 schema，让模型去修一个它并不存在的错误，它只会再写一遍，
 所以修复过程自己会点名：`empty-required`（必填字符串留空）、`schema-echo-detected`（把 schema 原样抄回来当答案，抄得完全合法也会点名）、
-`ambiguous-candidates`（两个片段同样合规）。修复过程做过的每个决定都在 `flags` 里（完整列表见 API 文档的 `RepairFlag`），
+`ambiguous-candidates`（两个片段同样合规）、`coerced-text-dropped`（强制转换保留了值的一部分，舍掉了它周围的文本）。修复过程做过的每个决定都在 `flags` 里（完整列表见 API 文档的 `RepairFlag`），
 因此接受、重试还是换更大的模型，是依据证据决定，而不是因为“它解析成功了”。
 
 ## 🧭 属性边界是如何判定的
@@ -269,7 +269,8 @@ renderValidatorErrors(errors, 6)
 - **值里重复出现已声明的键名时会被截断。** 声明过的键就是断点，所以 `{ summary: the Official language: Italian is wrong, Official language: Italian }` 会读成 `summary = 'the'`。如果值确实可能重复某个已声明的键名，就让模型给键加引号，或者换一个不会碰撞的属性名。
 - **当作路径分隔符的反斜杠无法被认出来。** `{ "path": "C:\new\test" }` 里确实就是 `\n` 和 `\t` 两个转义，所以默认会读成 `C:`、换行、`ew`、制表符、`est`；只有 `"C:\\new\\test"` 才是 Windows 路径。没有任何修复器能区分两者，我们也不猜。可以选择的是反斜杠被当成转义的程度：`escapes: 'json'` 保留 JSON 没有定义的转义（`"C:\Users"` 仍是 `C:\Users`），`escapes: 'raw'` 保留每一个反斜杠——这是唯一能让 `C:\temp` 完整活下来的设置，代价是 `"\n"` 不再是换行。无论选哪个，`invalid-escape` 都会告诉你文档里有这种转义。
 - **没有花括号的记录，其后的散文会被保留**：`Here you go:\nname: Ada\nHope this helps!` 会得到 `name = 'Ada\nHope this helps!'`。没有花括号的值只能在 schema 点名下一个键的地方切断——后面跟 `city:` 能切，后面是一句话则无从判断它是散文。
-- **围栏与散文是被定位、被丢弃的**：JSON 外面的包裹文本会被丢掉，并列入 `RepairResult.discarded`。设为 `locate: false` 时，整个字符串被当成一个 JSON 文档——不做定位，也就没有丢弃。
+- **转成数字时，值在数字结束处被切断**：`{ "age": 30 more words }` 读作 `age = 30`——值只保留第一个合法的数字片段，周围的文本被舍掉，`约 1,200.50 元` 变 `1200.5` 靠的就是这一点。贪婪捕获也可能把值一路延伸到模型随后写的散文（`{ age: 30\n\nHope this helps!}`），所以舍掉了什么必须说明：一律标 `coerced-text-dropped`；当舍掉的文本读起来是一句话而不是一处单位时，它还进入 `RepairResult.discarded`（判据：三个词，或没有空格可数的 20 个字符——`Approx. USD` 不进，`Hope this helps!` 进）。
+- **围栏与散文是被定位、被丢弃的**：JSON 外面的包裹文本会被丢掉，并列入 `RepairResult.discarded`。设为 `locate: false` 时，整个字符串被当成一个 JSON 文档——不做定位，定位这一步就不丢任何东西（强制转换舍掉一句话时仍会报告）。
 - **嵌套超过 1000 层会停止解析。** 写到几千层的 `{"a": {"a": …` 是模型陷入循环，而不是值得读的文档；继续递归只会以栈溢出收场。解析器会闭合已经读到的部分，标记 `nesting-limited`，并把没读到的内容列在 `discarded` 里。
 
 ## ⚙️ 修复选项
@@ -278,13 +279,13 @@ renderValidatorErrors(errors, 6)
 
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
-| `coerceTypes` | `true` | 按 Schema 声明的类型做强制转换：`"约 1,200.50 元"` → `1200.5`、`"yes"` → `true`、枚举内的 `"Processing!"` → `"processing"`、`type: 'string'` 下的 `12` → `"12"`（数字取自文档原文，故 `{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。 |
+| `coerceTypes` | `true` | 按 Schema 声明的类型做强制转换：`"约 1,200.50 元"` → `1200.5`、`"yes"` → `true`、枚举内的 `"Processing!"` → `"processing"`、`type: 'string'` 下的 `12` → `"12"`（数字取自文档原文，故 `{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。强制转换舍掉值周围的文本时会标 `coerced-text-dropped`；那段文本读起来是一句话而非单位时，还会列入 `discarded`。 |
 | `keyMatching` | `false` | 把输入键名解析成 Schema 声明的属性名。`true` 忽略大小写和分隔符，`user_name`、`userName`、`USER NAME` 均匹配 `userName`；也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。开启 `true` 时它同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
 | `additionalProperties` | `'keep'` | `'remove'` 丢弃 Schema 未声明的键，且只在确实声明了 `properties` 的层级生效 —— 自由结构没有“多余键”的概念，保持原样。它与 JSON Schema 关键字 `additionalProperties: false` 互不影响，后者单独生效。 |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'`：贪婪捕获在任意“键形状 + `:`”处结束，而不再只在 Schema 声明的键名处结束。代价是值更容易被截断，好处是一个破碎的值不会吞掉后面的一大片内容。 |
 | `locate` | `true` | 是否先在文本里定位 JSON（围栏、散文、多个片段）。`false` 则把整个字符串当成一个 JSON 文档——即 0.1.x 之前的行为。两种情况下，本来就能解析的输入都不会被重新定位。 |
 | `onMultiple` | `'best'` | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。 |
-| `onDiscard` | `'report'` | `'throw'`：只要修复过程中丢弃了散文或落选片段就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。 |
+| `onDiscard` | `'report'` | `'throw'`：只要修复过程中丢弃了散文、落选片段，或某个值吞下的一句话就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。 |
 | `wrapArrays` | `true` | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。 |
 | `dangling` | `true` | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。丢弃不会中断解析：右花括号之后的那条记录仍会被读取，因此 `{"a": 1, "b"} {"c": 2}` 会得到 `[{ a: 1 }, { c: 2 }]`。 |
 | `literals` | `true` | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。 |

@@ -1134,6 +1134,7 @@ export class RepairParser {
       const match = cleaned.match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/)
       const n = match ? parseFloat(match[0]) : NaN
       if (!isNaN(n)) {
+        if (match) this.reportNumberCoercion(cleaned, match)
         return types.includes('integer') ? Math.round(n) : n
       }
     }
@@ -1163,6 +1164,43 @@ export class RepairParser {
 
     return val
   }
+
+  /**
+   * Reporting the text a number coercion gave up to keep the number in it.
+   *
+   * Giving up the unit is what makes `"约 1,200.50 元"` read as `1200.5`, and a unit is not a
+   * loss. The same path is also where a sentence goes missing: greedy capture runs a value into
+   * whatever follows it, so `age: 30\n\nHope this helps!}` hands the value `30\n\nHope this
+   * helps!` and the coercion throws the sentence away with the rest - out of the value, out of
+   * `flags` and out of `discarded`, which is how a repair that lost content reads as a perfect
+   * parse (`errors: [] flags: [] discarded: []`).
+   *
+   * Both are flagged `coerced-text-dropped`. Only text that reads as a sentence rather than as
+   * a qualifier is listed in `discarded`: that is what keeps `onDiscard: 'throw'` meaning "no
+   * content went missing" rather than "the document held no units", which no caller writing
+   * noisy numbers could use.
+   *
+   * @param written - the whole text this value was read from, digit-group separators relaxed.
+   * @param taken - the numeric match the value keeps inside it.
+   */
+  private reportNumberCoercion(written: string, taken: RegExpMatchArray): void {
+    const at = taken.index ?? 0
+    const residual = (
+      written.slice(0, at) + written.slice(at + taken[0].length)
+    ).replace(RepairParser.COERCED_EDGE, '')
+    if (residual === '') return
+    this.readFlags.add('coerced-text-dropped')
+    // Three words, or twenty characters without a space to count them by, is a sentence rather
+    // than a qualifier: content the caller is owed.
+    if (residual.split(/\s+/).length >= 3 || residual.length >= 20)
+      this.dropped.push(residual)
+  }
+
+  /**
+   * Text around a numeric token that is structure rather than content: whitespace, and the
+   * member separator the parser crossed on its way into the value.
+   */
+  private static readonly COERCED_EDGE = /^[\s,]+|[\s,]+$/g
 
   /**
    * How a value is spelled when comparing it to an `enum` entry: lower case, separators gone,
