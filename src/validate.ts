@@ -110,7 +110,7 @@ function checkShape(
     }
   }
 
-  if ('const' in schema && !equalsConst(value, schema.const)) {
+  if ('const' in schema && !matchesValue(value, schema.const)) {
     errors.push({
       path,
       message: `expected the constant ${JSON.stringify(schema.const)}`,
@@ -118,9 +118,7 @@ function checkShape(
   }
 
   if (Array.isArray(schema.enum)) {
-    const hit = schema.enum.some(
-      (option: any) => option === value || sameNumber(option, value)
-    )
+    const hit = schema.enum.some((option: any) => matchesValue(value, option))
     if (!hit) {
       errors.push({
         path,
@@ -196,9 +194,35 @@ function checkShape(
 }
 
 /**
+ * Whether `value` is `option`, the question `const` and `enum` both ask: identity, the same
+ * content for an object or array, or the same number spelled two ways.
+ */
+function matchesValue(value: any, option: any): boolean {
+  return sameValue(value, option) || sameNumber(value, option)
+}
+
+/**
+ * Whether two values hold the same thing. A parsed document never holds the Schema's own object,
+ * so objects and arrays are compared by content with JSON's own comparison - which keeps a string
+ * distinct from the number, boolean or null it spells. Members written in another order are other
+ * content here; a document that reorders members is rare beside one that means something else.
+ */
+function sameValue(a: any, b: any): boolean {
+  if (a === b) return true
+  if (a === null || b === null) return false
+  if (typeof a !== 'object' || typeof b !== 'object') return false
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    return false
+  }
+}
+
+/**
  * Whether the two spell the same number. This is the one gap the repair leaves to bridge: it
  * may hand back text where the Schema lists a number (`"3"` for `enum: [3]`), because that is
- * what the document wrote.
+ * what the document wrote. `const` answers it the same way, so that the two keywords cannot
+ * disagree about one value.
  *
  * Comparing the string form of anything else is not agreement but coincidence: `true` and
  * `"true"`, `null` and `"null"`, `[]` and `""` all print alike, and a Schema that lists one of
@@ -220,16 +244,6 @@ function numericText(value: any): string | null {
   if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null
   const n = Number(text)
   return Number.isFinite(n) ? String(n) : null
-}
-
-function equalsConst(value: any, constant: any): boolean {
-  if (value === constant) return true
-  // Values the repair had to coerce (`"3"` for a `const: 3`) still compare by content.
-  try {
-    return JSON.stringify(value) === JSON.stringify(constant)
-  } catch {
-    return false
-  }
 }
 
 function matchesType(value: any, expected: string, actual: string): boolean {
