@@ -270,6 +270,7 @@ renderValidatorErrors(errors, 6)
 - **当作路径分隔符的反斜杠无法被认出来。** `{ "path": "C:\new\test" }` 里确实就是 `\n` 和 `\t` 两个转义，所以默认会读成 `C:`、换行、`ew`、制表符、`est`；只有 `"C:\\new\\test"` 才是 Windows 路径。没有任何修复器能区分两者，我们也不猜。可以选择的是反斜杠被当成转义的程度：`escapes: 'json'` 保留 JSON 没有定义的转义（`"C:\Users"` 仍是 `C:\Users`），`escapes: 'raw'` 保留每一个反斜杠——这是唯一能让 `C:\temp` 完整活下来的设置，代价是 `"\n"` 不再是换行。无论选哪个，`invalid-escape` 都会告诉你文档里有这种转义。
 - **没有花括号的记录，其后的散文会被保留**：`Here you go:\nname: Ada\nHope this helps!` 会得到 `name = 'Ada\nHope this helps!'`。没有花括号的值只能在 schema 点名下一个键的地方切断——后面跟 `city:` 能切，后面是一句话则无从判断它是散文。
 - **围栏与散文是被定位、被丢弃的**：JSON 外面的包裹文本会被丢掉，并列入 `RepairResult.discarded`。设为 `locate: false` 时，整个字符串被当成一个 JSON 文档——不做定位，也就没有丢弃。
+- **嵌套超过 1000 层会停止解析。** 写到几千层的 `{"a": {"a": …` 是模型陷入循环，而不是值得读的文档；继续递归只会以栈溢出收场。解析器会闭合已经读到的部分，标记 `nesting-limited`，并把没读到的内容列在 `discarded` 里。
 
 ## ⚙️ 修复选项
 
