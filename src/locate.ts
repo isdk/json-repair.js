@@ -1,3 +1,4 @@
+import { BoundedCache, PATTERN_CACHE_MAX } from './cache.js'
 import { SchemaWalker } from './walker/index.js'
 import type { LocatedJson, RepairFlag } from './types.js'
 
@@ -104,16 +105,19 @@ export function findImplicitRecordRegion(
   return makeRegion(text, earliest, text.length, ['implicit-structure'])
 }
 
-/** Compiled "a declared key starts here" patterns, shared across calls. */
-const implicitStartPatterns = new Map<string, RegExp>()
+/**
+ * Compiled "a declared key starts here" patterns, shared across calls and bounded: a process that
+ * repairs for many Schemas would otherwise keep a pattern for every property name it ever saw.
+ */
+const implicitStartPatterns = new BoundedCache<string, RegExp>(
+  PATTERN_CACHE_MAX
+)
 
 function implicitStartPattern(name: string): RegExp {
-  let pattern = implicitStartPatterns.get(name)
-  if (!pattern) {
-    pattern = new RegExp(`(?:^|[{[,\\s])(${escapeForRegExp(name)})\\s*:`, 'id')
-    implicitStartPatterns.set(name, pattern)
-  }
-  return pattern
+  return implicitStartPatterns.compute(
+    name,
+    () => new RegExp(`(?:^|[{[,\\s])(${escapeForRegExp(name)})\\s*:`, 'id')
+  )
 }
 
 function escapeForRegExp(value: string): string {

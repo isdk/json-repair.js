@@ -1,3 +1,4 @@
+import { BoundedCache, PATTERN_CACHE_MAX } from './cache.js'
 import { SchemaWalker } from './walker/index.js'
 import {
   COMMENT_DEFAULT,
@@ -831,9 +832,13 @@ export class RepairParser {
 
   /**
    * Compiled "declared key literally here" patterns, shared across instances.
-   * Keyed by `fuzzy` + name because the `i` flag depends on `keyMatching`.
+   * Keyed by `fuzzy` + name because the `i` flag depends on `keyMatching`, and bounded: the names
+   * come from the Schema in play, and a long-lived process sees many of them.
    */
-  private static readonly declaredKeyPatterns = new Map<string, RegExp>()
+  private static readonly declaredKeyPatterns = new BoundedCache<
+    string,
+    RegExp
+  >(PATTERN_CACHE_MAX)
 
   /**
    * Memo of the last path the multi-word declarations were collected for.
@@ -866,15 +871,16 @@ export class RepairParser {
       .filter((name) => /\s/.test(name.trim()))
       .map((name) => {
         const patternKey = `${fuzzy ? 'i' : ''}:${name}`
-        let pattern = RepairParser.declaredKeyPatterns.get(patternKey)
-        if (!pattern) {
-          const body = name
-            .trim()
-            .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-            .replace(/\s+/g, '\\s+')
-          pattern = new RegExp(`^${body}(?=\\s*:)`, fuzzy ? 'i' : '')
-          RepairParser.declaredKeyPatterns.set(patternKey, pattern)
-        }
+        const pattern = RepairParser.declaredKeyPatterns.compute(
+          patternKey,
+          () => {
+            const body = name
+              .trim()
+              .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+              .replace(/\s+/g, '\\s+')
+            return new RegExp(`^${body}(?=\\s*:)`, fuzzy ? 'i' : '')
+          }
+        )
         return { name, pattern }
       })
       .sort((a, b) => b.name.length - a.name.length)
