@@ -146,10 +146,10 @@ await jsonRepair('Here you go:\nname: Ada', schema)
 回复里常常有好几个 JSON 片段：草稿加最终答案、诱饵，或者 schema 期待数组时并排放着的若干条记录。
 选哪一个由 schema 决定，所以这是度量而不是猜测。片段按下列顺序比较：
 
-| 先比                        | 再比                                                    |
-| --------------------------- | ------------------------------------------------------- |
-| schema 违规更少（`errors`） | `required` 字段里带真实值的更多（`""` 等于没有）        |
-| 声明字段里带真实值的更多    | 答案里复刻的 JSON Schema 关键字更少（`schemaEchoKeys`） |
+| 先比 | 再比 |
+| --- | --- |
+| schema 违规更少（`errors`） | `required` 字段里带真实值的更多（`""` 等于没有） |
+| 声明字段里带真实值的更多 | 答案里复刻的 JSON Schema 关键字更少（`schemaEchoKeys`） |
 
 打平时按位置裁决——**最后**一个优先，因为模型通常先推理再作答——并且以
 `ambiguous-candidates` 上报，而不是悄悄替你做决定。`onMultiple` 可以改成 `'first'`、`'last'`
@@ -229,13 +229,13 @@ renderValidatorErrors(errors, 6)
 
 转义是解码，不是猜测：
 
-| 文档里写的                                       | 值里的内容                                            |
-| ------------------------------------------------ | ----------------------------------------------------- |
-| `"a\nb"`、`"\t"`、`"\/"`                         | 控制字元、`/` —— 与 `JSON.parse` 的结果完全一致       |
-| `"café"`、`"\ud83d\ude00"`                       | `é`、`😀`；落单的代理项也留在 `JSON.parse` 会在的位置 |
-| `"\xa0"`（JSON5 风格的十六进制转义）             | 字元 U+00A0                                           |
-| `"\$10"`、`"a\qb"`（给不需要转义的字元加了转义） | `$10`、`aqb`                                          |
-| `note: first line\nsecond`（被捕获的无引号值）   | 按原文保留，反斜杠也在 —— 贪婪捕获不做解码            |
+| 文档里写的 | 值里的内容 |
+| --- | --- |
+| `"a\nb"`、`"\t"`、`"\/"` | 控制字元、`/` —— 与 `JSON.parse` 的结果完全一致 |
+| `"café"`、`"\ud83d\ude00"` | `é`、`😀`；落单的代理项也留在 `JSON.parse` 会在的位置 |
+| `"\xa0"`（JSON5 风格的十六进制转义） | 字元 U+00A0 |
+| `"\$10"`、`"a\qb"`（给不需要转义的字元加了转义） | `$10`、`aqb` |
+| `note: first line\nsecond`（被捕获的无引号值） | 按原文保留，反斜杠也在 —— 贪婪捕获不做解码 |
 
 解码到此为止。文档里写下的 NBSP、零宽空格、弯引号都原样留在值里：改写它们是在改动模型的内容，而不是在修复它的语法。
 
@@ -258,20 +258,20 @@ renderValidatorErrors(errors, 6)
 
 `jsonRepair(input, schema, options)` 的第三个参数就是 `RepairOptions`：
 
-| 选项                    | 默认值         | 作用                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `coerceTypes`           | `true`         | 按 Schema 声明的类型做强制转换：`"约 1,200.50 元"` → `1200.5`、`"yes"` → `true`、枚举内的 `"Processing!"` → `"processing"`、`type: 'string'` 下的 `12` → `"12"`（数字取自文档原文，故 `{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。                                                                                                                                  |
-| `keyMatching`           | `false`        | 把输入键名解析成 Schema 声明的属性名。`true` 忽略大小写和分隔符，`user_name`、`userName`、`USER NAME` 均匹配 `userName`；也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。开启 `true` 时它同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
-| `additionalProperties`  | `'keep'`       | `'remove'` 丢弃 Schema 未声明的键，且只在确实声明了 `properties` 的层级生效 —— 自由结构没有“多余键”的概念，保持原样。它与 JSON Schema 关键字 `additionalProperties: false` 互不影响，后者单独生效。                                                                                                                                                                                        |
-| `stringCaptureStrategy` | `'aggressive'` | `'conservative'`：贪婪捕获在任意“键形状 + `:`”处结束，而不再只在 Schema 声明的键名处结束。代价是值更容易被截断，好处是一个破碎的值不会吞掉后面的一大片内容。                                                                                                                                                                                                                               |
-| `locate`                | `true`         | 是否先在文本里定位 JSON（围栏、散文、多个片段）。`false` 则把整个字符串当成一个 JSON 文档——即 0.1.x 之前的行为。两种情况下，本来就能解析的输入都不会被重新定位。                                                                                                                                                                                                                           |
-| `onMultiple`            | `'best'`       | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。                                                                                                                                                                             |
-| `onDiscard`             | `'report'`     | `'throw'`：只要修复过程中丢弃了散文或落选片段就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。                                                                                                                                                                                                                                                                          |
-| `wrapArrays`            | `true`         | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。                                                                                                                                             |
-| `dangling`              | `true`         | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。丢弃不会中断解析：右花括号之后的那条记录仍会被读取，因此 `{"a": 1, "b"} {"c": 2}` 会得到 `[{ a: 1 }, { c: 2 }]`。                                                                                                           |
-| `literals`              | `true`         | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。                                                                                                                                                         |
-| `comments`              | `false`        | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全；在应当出现值的位置（`:` 之后）也不会识别注释——那里的文本属于模型，可能带注释形状并落入值中。                                                                                 |
-| `unescapedQuotes`       | `'keep'`       | 模型漏写引号时，引号值在哪里结束：`'declared'` 以引号之后 schema 声明过的成员作为锚点，`'lookahead'` 仅凭文本形状判断，`'keep'` 不做任何推断。                                                                                                                                                                                                                                             |
+| 选项 | 默认值 | 作用 |
+| --- | --- | --- |
+| `coerceTypes` | `true` | 按 Schema 声明的类型做强制转换：`"约 1,200.50 元"` → `1200.5`、`"yes"` → `true`、枚举内的 `"Processing!"` → `"processing"`、`type: 'string'` 下的 `12` → `"12"`（数字取自文档原文，故 `{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。 |
+| `keyMatching` | `false` | 把输入键名解析成 Schema 声明的属性名。`true` 忽略大小写和分隔符，`user_name`、`userName`、`USER NAME` 均匹配 `userName`；也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。开启 `true` 时它同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
+| `additionalProperties` | `'keep'` | `'remove'` 丢弃 Schema 未声明的键，且只在确实声明了 `properties` 的层级生效 —— 自由结构没有“多余键”的概念，保持原样。它与 JSON Schema 关键字 `additionalProperties: false` 互不影响，后者单独生效。 |
+| `stringCaptureStrategy` | `'aggressive'` | `'conservative'`：贪婪捕获在任意“键形状 + `:`”处结束，而不再只在 Schema 声明的键名处结束。代价是值更容易被截断，好处是一个破碎的值不会吞掉后面的一大片内容。 |
+| `locate` | `true` | 是否先在文本里定位 JSON（围栏、散文、多个片段）。`false` 则把整个字符串当成一个 JSON 文档——即 0.1.x 之前的行为。两种情况下，本来就能解析的输入都不会被重新定位。 |
+| `onMultiple` | `'best'` | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。 |
+| `onDiscard` | `'report'` | `'throw'`：只要修复过程中丢弃了散文或落选片段就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。 |
+| `wrapArrays` | `true` | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。 |
+| `dangling` | `true` | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。丢弃不会中断解析：右花括号之后的那条记录仍会被读取，因此 `{"a": 1, "b"} {"c": 2}` 会得到 `[{ a: 1 }, { c: 2 }]`。 |
+| `literals` | `true` | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。 |
+| `comments` | `false` | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全；在应当出现值的位置（`:` 之后）也不会识别注释——那里的文本属于模型，可能带注释形状并落入值中。 |
+| `unescapedQuotes` | `'keep'` | 模型漏写引号时，引号值在哪里结束：`'declared'` 以引号之后 schema 声明过的成员作为锚点，`'lookahead'` 仅凭文本形状判断，`'keep'` 不做任何推断。 |
 
 ```typescript
 const schema = {
