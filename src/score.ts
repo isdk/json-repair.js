@@ -137,9 +137,10 @@ function isUsable(value: any, schema: any): boolean {
 }
 
 /**
- * Compare two scores the way {@link RepairOptions.onMultiple} promises: fewer errors first,
- * then more `required` fields with real values, then more declared fields, then fewer keys
- * the Schema never asked for.
+ * Compare two scores the way {@link RepairOptions.onMultiple} promises: fewer errors first, then
+ * more `required` fields with real values, then more declared fields, then fewer keys that are
+ * JSON Schema keywords - the signature of an answer built out of the Schema itself. An undeclared
+ * key that is not a keyword is reported but not held against a fragment.
  *
  * @returns a negative number when `a` should win, positive when `b` should.
  */

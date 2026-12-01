@@ -199,9 +199,11 @@ export interface RepairOptions {
    *
    * - `'best'` (default): rank the fragments by how well they fit the Schema - fewer
    *   validation errors, more `required` fields carrying real values, more declared fields,
-   *   fewer undeclared keys - and take the winner. A tie is decided by position, last first,
-   *   because a model usually drafts before it answers; the tie is then reported as
-   *   `ambiguous-candidates` rather than hidden.
+   *   fewer Schema keywords in the answer - and take the winner. A tie is decided by position,
+   *   last first, because a model usually drafts before it answers; the tie is then reported as
+   *   `ambiguous-candidates` rather than hidden. An extra key the Schema never named is not held
+   *   against a fragment ({@link CandidateScore.undeclaredKeys} reports it); only an answer built
+   *   out of the Schema itself is.
    * - `'last'` / `'first'`: take the position regardless of how well the fragment fits. The
    *   Schema errors of the chosen fragment are still reported.
    * - `'throw'`: reject the input outright and list the candidates with their scores.
