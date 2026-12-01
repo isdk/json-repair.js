@@ -269,6 +269,12 @@ export type RepairFlag =
   | 'unescaped-quote-inferred'
   /** A comment was skipped between two members (see `comments`). */
   | 'comment-skipped'
+  /**
+   * A comment in a style that was not asked for ended up inside a value. `comments` decides
+   * whether a comment is read, and {@link RepairOptions.comments} says what the default costs;
+   * this is that cost, named, so it can be seen without reading the value back.
+   */
+  | 'comment-in-value'
   /** A bare token was read as a literal of another language (see `literals`). */
   | 'non-json-literal'
   /**

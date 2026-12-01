@@ -188,3 +188,75 @@ describe('comments where a member is expected', () => {
     )
   })
 })
+
+/**
+ * A comment that was not asked for is not skipped, and it does not disappear: it ends up inside
+ * the value in front of it. That is the documented cost of the default, but a caller who never
+ * looked at the value could not see it, so the repair names it - `comment-in-value` - the same
+ * way it names `comment-skipped`.
+ */
+const person = {
+  type: 'object',
+  properties: { name: { type: 'string' }, age: { type: 'number' } },
+}
+const commentedPerson = '{ "name": "Noah" // why: because\n, "age": 30 }'
+
+describe('a comment that was not asked for', () => {
+  it('lands in the value, and says so', async () => {
+    const result = await jsonRepairResult(commentedPerson, person)
+    expect(result.value).toEqual({
+      name: '"Noah" // why: because',
+      age: 30,
+    })
+    expect(result.flags).toContain('comment-in-value')
+  })
+
+  it('is not flagged once the style was asked for', async () => {
+    const result = await jsonRepairResult(commentedPerson, person, {
+      comments: ['line'],
+    })
+    expect(result.value).toEqual({ name: 'Noah', age: 30 })
+    expect(result.flags).toEqual(['comment-skipped'])
+  })
+
+  it('is flagged for a style the caller left out', async () => {
+    const result = await jsonRepairResult(
+      '{"a": 1, /* first */ "b": 2}',
+      undefined,
+      {
+        comments: ['line'],
+      }
+    )
+    expect(result.value.a).toBe('1, /* first */')
+    expect(result.flags).toContain('comment-in-value')
+  })
+
+  it('is flagged for a hash comment left as text', async () => {
+    const result = await jsonRepairResult(
+      '{ a: 1 # trailing\n, b: 2 }',
+      undefined
+    )
+    expect(result.value.a).toBe('1 # trailing')
+    expect(result.flags).toContain('comment-in-value')
+  })
+
+  it('is not flagged where a comment was never a candidate', async () => {
+    // `#123` and `https://x` are values the model wrote, not structure the parser missed.
+    for (const text of [
+      '{ issue: #123, b: 2 }',
+      '{ url: https://x.com/a, b: 2 }',
+      '{"color": "#ff0000", "b": 2}',
+    ]) {
+      const result = await jsonRepairResult(text, undefined)
+      expect(result.flags).not.toContain('comment-in-value')
+    }
+  })
+
+  it('never appears for valid JSON', async () => {
+    const result = await jsonRepairResult(
+      '{"a": 1, "b": "/* x */ // y"}',
+      undefined
+    )
+    expect(result.flags).not.toContain('comment-in-value')
+  })
+})

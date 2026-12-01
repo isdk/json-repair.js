@@ -189,6 +189,11 @@ export class RepairParser {
     this.pos = startPos
     const rawValue =
       this.consumeUnterminatedString() ?? this.consumeGreedyString()
+    // A comment the caller did not ask for is not skipped, and it does not vanish: it is now
+    // part of the value. `comments` decides whether the parser reads one; this reports what the
+    // alternative cost, so the caller can see it without diffing the value.
+    if (this.swallowedComment(this.input.slice(startPos, this.pos)))
+      this.readFlags.add('comment-in-value')
 
     // A Schema that says what kind of value belongs here is the authority on it, and
     // coercion applies that. Only where the Schema is silent does the token's own dialect get
@@ -356,6 +361,50 @@ export class RepairParser {
       return this.skipToLineEnd()
     if (pair[0] === '#' && this.commentStyles.includes('hash'))
       return this.skipToLineEnd()
+    return false
+  }
+
+  /**
+   * Characters a comment can follow at a member gap: the start of a container, a separator, or
+   * whitespace. Anything else - the `:` of `issue: #123`, the `:` of `https://x` - is a value
+   * position, where the text belongs to the model and a comment is never read.
+   */
+  private static readonly COMMENT_GAP = /[\s{[,]/
+
+  /**
+   * Whether the text a capture took in hides a comment in a style the caller did not ask for.
+   *
+   * Quoted runs are skipped (so `"#ff0000"` is a color), a marker glued to a token is skipped
+   * (so `https://x.com/a` is a URL), and a marker that starts the capture is skipped (so
+   * `issue: #123` is an issue number) - the three positions where the parser never reads a
+   * comment, at any setting.
+   */
+  private swallowedComment(captured: string): boolean {
+    let quote: string | null = null
+    let escaped = false
+    for (let at = 0; at < captured.length; at++) {
+      const char = captured[at]
+      if (quote) {
+        if (escaped) escaped = false
+        else if (char === '\\') escaped = true
+        else if (char === quote) quote = null
+        continue
+      }
+      if (char === '"' || char === "'") {
+        quote = char
+        continue
+      }
+      if (at === 0 || !RepairParser.COMMENT_GAP.test(captured[at - 1])) continue
+      const style =
+        char === '#'
+          ? 'hash'
+          : char === '/' && captured[at + 1] === '/'
+            ? 'line'
+            : char === '/' && captured[at + 1] === '*'
+              ? 'block'
+              : null
+      if (style !== null && !this.commentStyles.includes(style)) return true
+    }
     return false
   }
 
