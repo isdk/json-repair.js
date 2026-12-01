@@ -1082,32 +1082,58 @@ export class RepairParser {
    * a surrogate pair come out as the astral character without extra handling - and leaves an
    * unpaired surrogate where `JSON.parse` leaves it.
    *
-   * Past JSON, two lenient rules cover what models actually write:
-   * - `\xNN` (the JSON5-style hex escape) decodes to the character it names. Dropping the
-   *   backslash instead, as an unknown escape does, would leave the letters of the escape in
-   *   the value (`"a\xa0b"` -> `axa0b`).
-   * - any other escape is unwrapped (`"\$10"` -> `$10`), the way JSON5 treats an escape of a
-   *   character that never needs one.
+   * Past JSON, {@link RepairOptions.escapes} decides how far the trust in a backslash reaches:
+   * - `'json5'` (default) reads `\xNN` as the character it names, and unwraps an escape of a
+   *   character that never needs one (`"\$10"` -> `$10`), the way JSON5 does. Dropping the
+   *   backslash of `\xNN` instead would leave the letters of the escape in the value
+   *   (`"a\xa0b"` -> `axa0b`); dropping the one of `\U` is what turns a Windows path into
+   *   `C:Usersme`. Both raise `invalid-escape`.
+   * - `'json'` leaves everything JSON does not define as the document wrote it, backslash
+   *   included.
+   * - `'raw'` leaves every escape alone, so a backslash is content: paths, regular expressions
+   *   and LaTeX survive whole, and `"a\nb"` is two characters rather than a newline.
+   *
+   * The backslash itself is structural in all three: it always keeps the character behind it
+   * inside the string, so the mode cannot change where a value ends. An incomplete hex escape
+   * decodes nothing and is left as written - `readHex` did not consume its digits.
    *
    * Decoding stops there: a decoded or literal NBSP, a zero-width character, a smart quote all
    * stay in the value. Rewriting those would change the model's content, not repair its syntax.
    */
   private consumeEscape(): string {
+    const mode = this.options.escapes ?? 'json5'
     this.next() // the backslash
     if (this.pos >= this.input.length) return '\\'
 
     const char = this.next()
     const mapped = RepairParser.ESCAPE_MAP[char]
-    if (mapped !== undefined) return mapped
+    // The hex digits the escape claims, 0 when it claims none: 'raw' reads no escapes at all,
+    // and `\xNN` belongs to JSON5 rather than to JSON.
+    const digits =
+      mode === 'raw' || mapped !== undefined
+        ? 0
+        : char === 'u'
+          ? 4
+          : char === 'x' && mode === 'json5'
+            ? 2
+            : 0
+    const hex = digits > 0 ? this.readHex(digits) : null
 
-    if (char === 'u') {
-      const code = this.readHex(4)
-      if (code !== null) return String.fromCharCode(code)
-    } else if (char === 'x') {
-      const code = this.readHex(2)
-      if (code !== null) return String.fromCharCode(code)
-    }
-    return char
+    // Strict JSON knows its own escapes and `\uXXXX` - nothing else, and an incomplete hex
+    // escape decoded nothing. Whichever mode is set, a value that gained or lost a backslash is
+    // reported.
+    if (mapped === undefined && (hex === null || char !== 'u'))
+      this.readFlags.add('invalid-escape')
+
+    if (mode === 'raw') return `\\${char}`
+    if (mapped !== undefined) return mapped
+    if (hex !== null) return String.fromCharCode(hex)
+
+    // An incomplete hex escape is left exactly as written: `readHex` did not consume its
+    // digits, so dropping the backslash would lose a character for no reading at all. A real
+    // identity escape is unwrapped under 'json5' the way JSON5 unwraps it, and kept under
+    // 'json'.
+    return digits === 0 && mode === 'json5' ? char : `\\${char}`
   }
 
   /**

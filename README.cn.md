@@ -33,7 +33,7 @@ LLM 生成的 JSON 经常包含语法错误或语义噪声。常见问题包括�
   - **布尔值变体**：识别 `yes/no`、`on/off`、`1/0`、`确定/取消`、`是/否` 为布尔值。
   - **声明为 string 的值保持文本**：`{ Population: 12 }` 在 `{ type: 'string' }` 下得到 `"12"`；数字取自文档原文，所以 `{ id: 01234 }` 得到 `"01234"`。
 - **隐式结构支持**：自动修复对象或数组中缺失的花括号。
-- **转义保真的字符串**：严格解析路径上的字符串，解码结果与 `JSON.parse` 完全一致（`\n`、`\t`、`\/`、`\uXXXX`、代理对）；JSON5 风格的 `\xNN` 解码为它所指的字元；对不需要转义的字元做的多余转义会被拆包（`"\$10"` → `"$10"`）。
+- **转义保真的字符串**：解析器读到的字符串，解码结果与 `JSON.parse` 完全一致（`\n`、`\t`、`\/`、`\uXXXX`、代理对）；JSON5 风格的 `\xNN` 解码为它所指的字元；对不需要转义的字元做的多余转义会被拆包（`"\$10"` → `"$10"`）；凡是严格 JSON 会拒绝的转义，都会报 `invalid-escape`。当反斜杠是内容而不是转义时，用 `escapes` 声明。
 - **稳当的属性边界**：带引号的键名可以含空格与标点（`"Official language": "Italian"`）；Schema 声明过的多词键名，即使文档里没加引号也能被识别；能完整解析的值不会被重新切分，因此合法 JSON 的产物与 `JSON.parse` 完全一致。
 - **模糊键名匹配**：`user_name`、`userName`、`USER NAME` 都会归位到 Schema 声明的属性名，输出里用的就是声明的名字。
 - **原型安全的输出**：`__proto__`、`constructor` 这类键名存为自身的普通属性，与 `JSON.parse` 的处理一致。
@@ -239,6 +239,23 @@ renderValidatorErrors(errors, 6)
 
 解码到此为止。文档里写下的 NBSP、零宽空格、弯引号都原样留在值里：改写它们是在改动模型的内容，而不是在修复它的语法。
 
+凡是严格 JSON 会拒绝的转义，无论怎么处理，都会报 `invalid-escape`：值少了一个或多了一个反斜杠，
+调用方有权知道。`escapes` 决定反斜杠在多大程度上被当成转义：
+
+| `escapes` | `"\$10"` | `"C:\Users"` | `"C:\temp"` | `"\x41"` | `"a\nb"` |
+| --- | --- | --- | --- | --- | --- |
+| `'json5'`（默认） | `$10` | `C:Users` | `C:`、制表符、`emp` | `A` | 换行 |
+| `'json'` | `\$10` | `C:\Users` | `C:`、制表符、`emp` | `\x41` | 换行 |
+| `'raw'` | `\$10` | `C:\Users` | `C:\temp` | `\x41` | `\n` —— 两个字元 |
+
+`'json'` 只修复它确定的语法，JSON 没有定义的转义一律按原文保留——这正是 markdown 与 LaTeX 训练出来的
+模型习惯写的写法。`'raw'` 把每个反斜杠都当作内容，适用于值本身就是 Windows 路径、正则表达式或 LaTeX
+的文档（`"C:\temp"` 是路径不是制表符，`"\frac{a}{b}"` 是命令不是换页符），代价也写得很清楚：值里不
+再可能出现换行。
+
+任何设置下反斜杠都仍然是结构性的——它始终是下一个字元留在字符串里的理由——所以这个选择不会改变值
+在哪里结束。写坏了的十六进制转义（`"\xg"`、`"\uZZ"`）在任何设置下都不做解码，原样保留。
+
 ## ⚠️ 注意事项与歧义说明
 
 - **“奇偶判定法”逻辑**：当字符串被引号包裹且内部包含引号时，我们会计算内部引号的数量。
@@ -250,7 +267,7 @@ renderValidatorErrors(errors, 6)
   声明该层级的 `properties` 后，贪婪捕获只在真正的键名处断开，才能还原成 `{ note: 'see "foo bar": baz here', b: 2 }`（参见[如何理解这套启发式](#如何理解这套启发式)）。
 - **未加引号的多词键名必须有声明。** `{ Capital: Berlin, Official language: Italian }` 能拆成两个属性，是因为 Schema 声明了 `Official language`。若文档里的带空格键名 _没有_ 声明，它就不是键：`{ Capital: Berlin, Official Lang: Italian }` 在默认的 `'aggressive'` 策略下会把整段都留在 `Capital` 里；改用 `'conservative'` 则会在空格处断开（`{ Capital: 'Berlin, Official', Lang: 'Italian' }`）。
 - **值里重复出现已声明的键名时会被截断。** 声明过的键就是断点，所以 `{ summary: the Official language: Italian is wrong, Official language: Italian }` 会读成 `summary = 'the'`。如果值确实可能重复某个已声明的键名，就让模型给键加引号，或者换一个不会碰撞的属性名。
-- **当作路径分隔符的反斜杠无法被恢复。** `{ "path": "C:\new\test" }` 里确实就是 `\n` 和 `\t` 两个转义，所以值是 `C:`、换行、`ew`、制表符、`est` —— 文档写的是什么就是什么；只有 `"C:\\new\\test"` 才是 Windows 路径。没有任何修复器能区分两者，我们也不猜。
+- **当作路径分隔符的反斜杠无法被认出来。** `{ "path": "C:\new\test" }` 里确实就是 `\n` 和 `\t` 两个转义，所以默认会读成 `C:`、换行、`ew`、制表符、`est`；只有 `"C:\\new\\test"` 才是 Windows 路径。没有任何修复器能区分两者，我们也不猜。可以选择的是反斜杠被当成转义的程度：`escapes: 'json'` 保留 JSON 没有定义的转义（`"C:\Users"` 仍是 `C:\Users`），`escapes: 'raw'` 保留每一个反斜杠——这是唯一能让 `C:\temp` 完整活下来的设置，代价是 `"\n"` 不再是换行。无论选哪个，`invalid-escape` 都会告诉你文档里有这种转义。
 - **没有花括号的记录，其后的散文会被保留**：`Here you go:\nname: Ada\nHope this helps!` 会得到 `name = 'Ada\nHope this helps!'`。没有花括号的值只能在 schema 点名下一个键的地方切断——后面跟 `city:` 能切，后面是一句话则无从判断它是散文。
 - **围栏与散文是被定位、被丢弃的**：JSON 外面的包裹文本会被丢掉，并列入 `RepairResult.discarded`。设为 `locate: false` 时，整个字符串被当成一个 JSON 文档——不做定位，也就没有丢弃。
 
@@ -272,6 +289,7 @@ renderValidatorErrors(errors, 6)
 | `literals` | `true` | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。 |
 | `comments` | `false` | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全；在应当出现值的位置（`:` 之后）也不会识别注释——那里的文本属于模型，可能带注释形状并落入值中。 |
 | `unescapedQuotes` | `'keep'` | 模型漏写引号时，引号值在哪里结束：`'declared'` 以引号之后 schema 声明过的成员作为锚点，`'lookahead'` 仅凭文本形状判断，`'keep'` 不做任何推断。 |
+| `escapes` | `'json5'` | 反斜杠在多大程度上被当成转义：`'json5'` 解码 JSON 自己的转义加 `\xNN`，其余拆包（`"\$10"` → `$10`）；`'json'` 把 JSON 没有定义的转义按原文保留（`"C:\Users"` → `C:\Users`）；`'raw'` 完全不解码，路径、正则、LaTeX 得以完整保留，`"\n"` 则是两个字元。任何设置下反斜杠都仍是结构性的；严格 JSON 拒绝的转义都会报 `invalid-escape`。 |
 
 ```typescript
 const schema = {

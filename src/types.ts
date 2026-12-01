@@ -132,6 +132,30 @@ export interface RepairOptions {
   literals?: boolean | LiteralDialect[]
 
   /**
+   * How much the parser trusts the backslashes a document writes.
+   *
+   * The three settings read as one axis - how far the document's escapes are escapes:
+   *
+   * - `'json5'` (default): JSON's own escapes decode, the JSON5-style `\xNN` decodes to the
+   *   character it names, and an escape of a character that needs none is unwrapped
+   *   (`"\$10"` -> `$10`, `"C:\Users"` -> `C:Users`) the way JSON5 reads one.
+   * - `'json'`: only the escapes JSON defines decode. Anything else stays exactly as the
+   *   document wrote it, backslash included (`"C:\Users"` -> `C:\Users`), so markdown and
+   *   LaTeX punctuation keeps its backslashes and a path keeps its separators.
+   * - `'raw'`: nothing decodes - a backslash is content. `"C:\temp"` is a path, not a tab,
+   *   and `"\frac{a}{b}"` is a LaTeX command, not a form feed. The setting is honest about
+   *   what it costs: it applies to escapes JSON defines too, so `"a\nb"` stays two characters
+   *   and a value can no longer carry a newline. Use it when the values are paths, regular
+   *   expressions or markup rather than prose.
+   *
+   * A backslash is structural in every setting: it always keeps the character behind it inside
+   * the string, so a value is never cut where the model escaped something. An incomplete hex
+   * escape (`\xg`, `\uZZ`) decodes nothing in every setting and stays as written.
+   * Whichever is chosen, an escape strict JSON would reject is reported as `invalid-escape`.
+   */
+  escapes?: EscapeMode
+
+  /**
    * Whether a key or separator the output was cut off at is dropped or kept.
    *
    * `{"a": 1, "b`: `true` (default) gives `{ a: 1 }`. `false` gives `{ a: '1, "b' }` - the
@@ -224,6 +248,9 @@ export type CommentStyle = 'line' | 'block' | 'hash'
 /** A language whose bare-token literals a model may write. See {@link RepairOptions.literals}. */
 export type LiteralDialect = 'js' | 'python'
 
+/** How much a backslash is trusted as an escape. See {@link RepairOptions.escapes}. */
+export type EscapeMode = 'json5' | 'json' | 'raw'
+
 export type RepairFlag =
   | 'markdown-fence'
   | 'prose-prefix'
@@ -242,6 +269,12 @@ export type RepairFlag =
   | 'comment-skipped'
   /** A bare token was read as a literal of another language (see `literals`). */
   | 'non-json-literal'
+  /**
+   * The document contains an escape strict JSON would reject (`"\$10"`, `"a\qb"`, `"\x41"`,
+   * `"\xg"). How it was read depends on {@link RepairOptions.escapes} - unwrapped, or left as
+   * written - but the caller is told either way, because the value lost or gained a backslash.
+   */
+  | 'invalid-escape'
   /** A key the output never finished was dropped; its text is in `discarded`. */
   | 'dangling-dropped'
   /** The parser stopped before the end of the region it was given. */

@@ -33,7 +33,7 @@ Standard `json-repair` libraries only fix syntax. **@isdk/json-repair** uses you
   - **Boolean Variants**: Recognizes `yes/no`, `on/off`, `1/0`, `确定/取消` as booleans.
   - **Declared Strings Stay Text**: `{ Population: 12 }` against `{ type: 'string' }` yields `"12"`, and the digits are taken from the document, so `{ id: 01234 }` yields `"01234"`.
 - **Implicit Structure Support**: Automatically repairs missing braces in objects and arrays.
-- **Escape-Faithful Strings**: a string the strict path parses decodes exactly as `JSON.parse` does (`\n`, `\t`, `\/`, `\uXXXX`, surrogate pairs). JSON5-style `\xNN` decodes to the character it names, and an escape of a character that never needs one is unwrapped (`"\$10"` → `"$10"`).
+- **Escape-Faithful Strings**: a string the parser reads decodes exactly as `JSON.parse` does (`\n`, `\t`, `\/`, `\uXXXX`, surrogate pairs). JSON5-style `\xNN` decodes to the character it names, an escape of a character that never needs one is unwrapped (`"\$10"` → `"$10"`), and every escape strict JSON would reject is reported as `invalid-escape`. Set `escapes` when a backslash is content rather than an escape.
 - **Robust Property Boundaries**: quoted keys may contain spaces and punctuation (`"Official language": "Italian"`), and a multi-word key the Schema declares is recognised even when the document leaves it unquoted; a value that parses cleanly is never re-tokenized, so valid JSON round-trips exactly like `JSON.parse`.
 - **Fuzzy Key Matching**: `user_name`, `userName` and `USER NAME` resolve to the property your Schema declares, and the output carries the declared name.
 - **Prototype-Safe Output**: keys such as `__proto__` or `constructor` are stored as own data properties, exactly as `JSON.parse` leaves them.
@@ -283,6 +283,26 @@ Escapes are decoded, not guessed:
 Decoding stops at decoding. An NBSP, a zero-width space or a smart quote that the document
 wrote stays in the value: rewriting those would change the model's content, not its syntax.
 
+An escape strict JSON would reject is always reported as `invalid-escape`, whatever is done
+with it: a value gained or lost a backslash, and the caller is owed that information.
+`escapes` decides how far a backslash is trusted:
+
+| `escapes` | `"\$10"` | `"C:\Users"` | `"C:\temp"` | `"\x41"` | `"a\nb"` |
+| --- | --- | --- | --- | --- | --- |
+| `'json5'` (default) | `$10` | `C:Users` | `C:`, tab, `emp` | `A` | a newline |
+| `'json'` | `\$10` | `C:\Users` | `C:`, tab, `emp` | `\x41` | a newline |
+| `'raw'` | `\$10` | `C:\Users` | `C:\temp` | `\x41` | `\n` — two characters |
+
+`'json'` repairs only the syntax it is sure of and leaves every escape JSON does not define as
+the document wrote it, which is what markdown- and LaTeX-trained models write. `'raw'` treats
+every backslash as content, which is what a document of Windows paths, regular expressions or
+LaTeX wants (`"C:\temp"` is a path, not a tab; `"\frac{a}{b}"` is a command, not a form feed)
+at the price it names: no value can carry a newline any more.
+
+A backslash stays structural at every setting — it is always the reason the character behind it
+remains inside the string — so the choice cannot change where a value ends. An incomplete hex
+escape (`"\xg"`, `"\uZZ"`) decodes nothing in every setting and is left exactly as written.
+
 ## ⚠️ Known Limitations & Disambiguation
 
 - **The "Parity Rule"**: When a string is wrapped in quotes and contains internal quotes, we count the internal ones.
@@ -293,7 +313,7 @@ wrote stays in the value: rewriting those would change the model's content, not 
   `{ "note": see "foo bar": baz here, "b": 2 }` without a schema is therefore read as `{ note: 'see', 'foo bar': 'baz here', b: 2 }`. Declaring that level's `properties` makes greedy capture stop only at real keys and restores `{ note: 'see "foo bar": baz here', b: 2 }` (see [Thinking about the heuristic](#thinking-about-the-heuristic)).
 - **Unquoted multi-word keys need a declaration.** `{ Capital: Berlin, Official language: Italian }` becomes two properties because the Schema declares `Official language`. A spaced key that is _not_ declared is not a key: `{ Capital: Berlin, Official Lang: Italian }` keeps the whole text in `Capital` under the default `'aggressive'` strategy, and splits at the space (`{ Capital: 'Berlin, Official', Lang: 'Italian' }`) under `'conservative'`.
 - **Prose that repeats a declared key is cut there.** Declared keys are breakpoints, so `{ summary: the Official language: Italian is wrong, Official language: Italian }` reads `summary = 'the'`. If a value may legitimately repeat a declared key, have the model quote its keys or pick a less colliding property name.
-- **A backslash that was meant as a path separator cannot be recovered.** `{ "path": "C:\new\test" }` really does contain the escapes `\n` and `\t`, so the value is `C:`, a newline, `ew`, a tab and `est`. Only `"C:\\new\\test"` is a Windows path, and no repairer can tell the two apart, so we do not guess.
+- **A backslash that was meant as a path separator cannot be recognised as one.** `{ "path": "C:\new\test" }` really does contain the escapes `\n` and `\t`, so the default reads `C:`, a newline, `ew`, a tab and `est`; only `"C:\\new\\test"` is a Windows path, and no repairer can tell the two apart, so we do not guess. What you can choose is how much a backslash is trusted: `escapes: 'json'` keeps an escape JSON does not define (`"C:\Users"` stays `C:\Users`), and `escapes: 'raw'` keeps every backslash, which is the only setting that survives `C:\temp` intact — at the cost of `"\n"` no longer being a newline. Either way `invalid-escape` says the document contained one.
 - **Trailing prose after a record that has no braces is kept**: `Here you go:\nname: Ada\nHope this helps!` yields `name = 'Ada\nHope this helps!'`. A brace-less value can only be cut where the Schema names the next key — a `city:` after it would cut, a sentence after it cannot be known to be prose.
 - **Fences and prose are located, not rewritten**: the wrapper text around the JSON is dropped and listed in `RepairResult.discarded`. Set `locate: false` to treat the whole string as one JSON document — nothing is located, so nothing is discarded.
 
@@ -315,6 +335,7 @@ wrote stays in the value: rewriting those would change the model's content, not 
 | `literals` | `true` | Which bare tokens are read as a literal of another language: `'python'` (`True`/`False`/`None`), `'js'` (`undefined`), `true` for both, `false` or `[]` for neither. A Schema that names a type at the path outranks it, and a quoted `"True"` is always a string. |
 | `comments` | `false` | Which comment styles are skipped between members: `'line'` (`//`), `'block'` (`/* */`, only when closed), `'hash'` (`#`), `true` for all three. Never read inside a string or a bare token, so `https://x` and `#123` are safe at every setting; nor is one read where a value belongs - after a `:` the text is the model's, comment-shaped or not, and can end up inside the value. |
 | `unescapedQuotes` | `'keep'` | Where a quoted value ends when the model left a quote unescaped: `'declared'` uses a Schema-declared member after the quote as the anchor, `'lookahead'` judges by the text alone. `'keep'` infers nothing. |
+| `escapes` | `'json5'` | How much a backslash is trusted. `'json5'` decodes JSON's escapes plus `\xNN` and unwraps the rest (`"\$10"` → `$10`); `'json'` leaves anything JSON does not define as written (`"C:\Users"` → `C:\Users`); `'raw'` decodes nothing, so paths, regular expressions and LaTeX survive whole and `"\n"` is two characters. A backslash is structural in all three, and an escape strict JSON rejects raises `invalid-escape`. |
 
 ```typescript
 const schema = {

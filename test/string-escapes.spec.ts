@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { jsonRepair } from '../src/index.js'
+import { jsonRepair, jsonRepairResult } from '../src/index.js'
 
 /**
  * A broken document must never invent or lose characters in the escape part of a string.
@@ -63,10 +63,11 @@ describe('jsonRepair string escape decoding', () => {
   it('decodes a hex escape the model wrote instead of inventing letters', async () => {
     // `\xNN` is not JSON, but a model echoing an escaped byte means the character it names.
     // Decoding it is faithful; the previous behaviour dropped the backslash and left the
-    // letters of the escape behind ("a\xa0b" became "axa0b").
-    expect((await jsonRepair(String.raw`{ "note": "a\xa0b" }`)).note).toBe(
-      'a\xa0b'
-    )
+    // letters of the escape behind ("a\xa0b" became "axa0b"). It is still not JSON, so it is
+    // reported.
+    const result = await jsonRepairResult(String.raw`{ "note": "a\xa0b" }`)
+    expect(result.value.note).toBe('a\xa0b')
+    expect(result.flags).toContain('invalid-escape')
     expect((await jsonRepair(String.raw`{ "note": "\u0041\x41" }`)).note).toBe(
       'AA'
     )
@@ -74,16 +75,25 @@ describe('jsonRepair string escape decoding', () => {
 
   it('unwraps an escape of an ordinary character instead of dropping it', async () => {
     // LLMs escape characters that need no escaping (markdown/LaTeX habit): "\$10" means "$10".
-    expect((await jsonRepair(String.raw`{ "price": "\$10.00" }`)).price).toBe(
-      '$10.00'
-    )
-    expect((await jsonRepair(String.raw`{ "note": "a\qb" }`)).note).toBe('aqb')
+    // The unwrap changes what the document wrote, so it never happens without a flag.
+    const price = await jsonRepairResult(String.raw`{ "price": "\$10.00" }`)
+    expect(price.value.price).toBe('$10.00')
+    expect(price.flags).toContain('invalid-escape')
+
+    const note = await jsonRepairResult(String.raw`{ "note": "a\qb" }`)
+    expect(note.value.note).toBe('aqb')
+    expect(note.flags).toContain('invalid-escape')
   })
 
-  it('falls back to the ordinary character when a hex escape is incomplete', async () => {
-    expect(
-      (await jsonRepair(String.raw`{ "note": "\xg and \uZZ" }`)).note
-    ).toBe('xg and uZZ')
+  it('leaves an incomplete hex escape exactly as the document wrote it', async () => {
+    // `readHex` consumes its digits only when they are all there, so nothing was decoded here;
+    // dropping the backslash of a sequence that was never decoded would lose a character for no
+    // reading at all.
+    const result = await jsonRepairResult(
+      String.raw`{ "note": "\xg and \uZZ" }`
+    )
+    expect(result.value.note).toBe(String.raw`\xg and \uZZ`)
+    expect(result.flags).toContain('invalid-escape')
   })
 
   it('leaves a raw control character inside a quoted string untouched', async () => {
@@ -98,5 +108,119 @@ describe('jsonRepair string escape decoding', () => {
     // The document here contains U+00A0 and U+200B as they were written.
     const result = await jsonRepair('{ "note": "a\u00a0b\u200bc" }')
     expect(result.note).toBe('a\u00a0b\u200bc')
+  })
+})
+
+/**
+ * How far the parser trusts the backslashes it meets - `RepairOptions.escapes`.
+ *
+ * The three settings differ only in what a backslash means; it stays structural in all of
+ * them, so a value is never cut where the model escaped something. Documents that carry
+ * escapes of their own accord (`"a\nb"` meaning a newline) are read the same way by every
+ * setting except `'raw'`, which is exactly what a caller with Windows paths, LaTeX or regular
+ * expressions in its values asked for.
+ */
+describe('jsonRepair escape modes', () => {
+  it('reads a Windows path the default way: backslashes gone, and reported', async () => {
+    // The model wrote one backslash where JSON needs two - the single most common source of a
+    // backslash in LLM output. This is the decision the mode below exists to change, so it is
+    // pinned here rather than left to the syntax cases above.
+    const result = await jsonRepairResult(String.raw`{ "path": "C:\Users\me" }`)
+    expect(result.value.path).toBe('C:Usersme')
+    expect(result.flags).toContain('invalid-escape')
+  })
+
+  it('reads a LaTeX command as the control character its first letters spell', async () => {
+    // `\f` is a valid JSON escape, so nothing here is invalid and no flag can warn about it:
+    // `escapes: 'raw'` is the only setting that keeps a LaTeX command intact.
+    const result = await jsonRepairResult(String.raw`{ "tex": "\frac{a}{b}" }`)
+    expect(result.value.tex).toBe('\u000Crac{a}{b}')
+    expect(result.flags).toEqual([])
+  })
+
+  it("keeps an escape strict JSON does not define under escapes: 'json'", async () => {
+    const options = { escapes: 'json' } as const
+
+    const path = await jsonRepairResult(
+      String.raw`{ "path": "C:\Users\me" }`,
+      undefined,
+      options
+    )
+    expect(path.value.path).toBe(String.raw`C:\Users\me`)
+    expect(path.flags).toContain('invalid-escape')
+
+    // JSON's own escapes still decode, so a newline the document meant stays a newline.
+    expect(
+      (await jsonRepairResult(String.raw`{ "s": "a\nb", }`, undefined, options))
+        .value.s
+    ).toBe('a\nb')
+
+    // `\xNN` is JSON5 rather than JSON, so this setting leaves it alone.
+    const hex = await jsonRepairResult(
+      String.raw`{ "s": "\x41" }`,
+      undefined,
+      options
+    )
+    expect(hex.value.s).toBe(String.raw`\x41`)
+    expect(hex.flags).toContain('invalid-escape')
+  })
+
+  it("decodes no escape at all under escapes: 'raw'", async () => {
+    const options = { escapes: 'raw' } as const
+    const result = await jsonRepairResult(
+      String.raw`{ "tex": "\frac{a}{b}", "path": "C:\temp\build", "re": "\d+" }`,
+      undefined,
+      options
+    )
+    expect(result.value).toEqual({
+      tex: String.raw`\frac{a}{b}`,
+      path: String.raw`C:\temp\build`,
+      re: String.raw`\d+`,
+    })
+
+    // A backslash is still structural: the escaped quote does not end the value.
+    const quoted = await jsonRepairResult(
+      String.raw`{ "a": "x\"y", }`,
+      undefined,
+      options
+    )
+    expect(quoted.value.a).toBe('x\\"y')
+  })
+
+  it('reports an escape strict JSON rejects under every mode', async () => {
+    // The flag is about the document, not about what the mode chose to do with it.
+    for (const escapes of ['json5', 'json', 'raw'] as const) {
+      const result = await jsonRepairResult(
+        String.raw`{ "re": "\d+" }`,
+        undefined,
+        { escapes }
+      )
+      expect(result.flags, escapes).toContain('invalid-escape')
+    }
+    // An escape JSON defines is not a finding, in any mode.
+    const clean = await jsonRepairResult(
+      String.raw`{ "s": "a\nb", }`,
+      undefined,
+      {
+        escapes: 'raw',
+      }
+    )
+    expect(clean.value.s).toBe(String.raw`a\nb`)
+    expect(clean.flags).not.toContain('invalid-escape')
+  })
+
+  it('reads escapes the JSON5 way whatever the Schema asks for', async () => {
+    // The mode is a reading rule, not a coercion rule: a declared type does not change it.
+    const schema = {
+      type: 'object',
+      properties: { path: { type: 'string' } },
+    }
+    const result = await jsonRepairResult(
+      String.raw`{ "path": "C:\Users\me", }`,
+      schema,
+      { escapes: 'json' }
+    )
+    expect(result.value.path).toBe(String.raw`C:\Users\me`)
+    expect(result.errors).toEqual([])
   })
 })
