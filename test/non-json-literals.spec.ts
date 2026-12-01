@@ -72,6 +72,59 @@ describe('bare tokens that are a literal of another language', () => {
     ).toEqual({ ok: 'True' })
   })
 
+  it('reads the literals inside a list', async () => {
+    expect(await jsonRepair('[True, None, undefined]')).toEqual([
+      true,
+      null,
+      null,
+    ])
+    expect(
+      await jsonRepair('{ flags: [True, False] }', {
+        type: 'object',
+        properties: { flags: { type: 'array', items: { type: 'boolean' } } },
+      })
+    ).toEqual({ flags: [true, false] })
+  })
+
+  it('reads only the exact token, not a spelling close to it', async () => {
+    expect(await jsonRepair('{ ok: TRUE, miss: NONE, done: true_ }')).toEqual({
+      ok: 'TRUE',
+      miss: 'NONE',
+      done: 'true_',
+    })
+  })
+
+  it('a Schema that names a type still outranks the dialects with coercion off', async () => {
+    // `coerceTypes: false` turns the Schema off; it does not hand the value to the dialects.
+    expect(
+      await jsonRepair(
+        '{ ok: True }',
+        {
+          type: 'object',
+          properties: { ok: { type: 'boolean' } },
+        },
+        { coerceTypes: false }
+      )
+    ).toEqual({ ok: 'True' })
+  })
+
+  it('a value the Schema lists as allowed is read from the dialect too', async () => {
+    // The Schema is the authority, and here the two agree: `null` is what it asks for.
+    expect(
+      await jsonRepair('{ c: None, flag: True }', {
+        type: 'object',
+        properties: { c: { const: null }, flag: { enum: ['x', 'yes', true] } },
+      })
+    ).toEqual({ c: null, flag: true })
+    // Where the Schema lists the word instead, the word is what it gets.
+    expect(
+      await jsonRepair('{ e: None }', {
+        type: 'object',
+        properties: { e: { enum: ['None', 'x'] } },
+      })
+    ).toEqual({ e: 'None' })
+  })
+
   it('the type the Schema declares outranks every dialect', async () => {
     const schema = {
       type: 'object',

@@ -19,6 +19,8 @@ import type {
 interface Fragment {
   value: any
   flags: RepairFlag[]
+  /** Text the parser dropped as an unfinished fragment. */
+  dropped: string[]
   leftover: string
 }
 
@@ -28,8 +30,8 @@ interface Scored {
   errors: ValidationError[]
   /** How the parser read this fragment (`dangling-dropped`, ...). */
   read: RepairFlag[]
-  /** Text inside the region that the parser stopped before. */
-  leftover: string
+  /** Text inside the region the parser dropped, or stopped before. */
+  leftover: string[]
   /** What the fragment itself looks suspicious of (`empty-required`, ...). */
   suspicion: RepairFlag[]
 }
@@ -91,11 +93,19 @@ export async function jsonRepairResult<T = any>(
   // only ever a rescue for text that cannot be parsed as it stands.
   if (options.locate === false || parsesStrictly(trimmed)) {
     const fragment = repairFragment(trimmed, walker, options)
-    const discarded = fragment.leftover ? [fragment.leftover] : []
+    const discarded = [
+      ...fragment.dropped,
+      ...(fragment.leftover ? [fragment.leftover] : []),
+    ]
     throwOnDiscard(discarded, options)
+    const flags = [...fragment.flags]
+    // An echoed Schema is a content failure, not a syntax one: it parses perfectly and the
+    // caller still wants to know the model reproduced the form instead of filling it in. The
+    // value is left exactly as it parsed - a flag is a report, not a repair.
+    if (looksLikeSchemaEcho(fragment.value)) flags.push('schema-echo-detected')
     return {
       value: fragment.value,
-      flags: fragment.flags,
+      flags,
       errors: validateValue(fragment.value, walker),
       candidates: [],
       discarded: options.onDiscard === 'ignore' ? [] : discarded,
@@ -140,7 +150,10 @@ export async function jsonRepairResult<T = any>(
       value: fragment.value,
       errors,
       read: fragment.flags,
-      leftover: fragment.leftover,
+      leftover: [
+        ...fragment.dropped,
+        ...(fragment.leftover ? [fragment.leftover] : []),
+      ],
       suspicion: flags,
     }
   })
@@ -178,12 +191,12 @@ export async function jsonRepairResult<T = any>(
   for (const candidate of scored)
     for (const flag of candidate.suspicion) flags.add(flag)
 
-  // Text the parser stopped before is inside the region it was given, so `discardedText`
-  // cannot see it: it went away too, and it is listed here.
+  // Text the parser dropped as a fragment, or stopped before, is inside the region it was
+  // given, so `discardedText` cannot see it: it went away too, and it is listed here.
   const discarded = [
     ...prose.map((gap) => gap.text),
     ...fragments,
-    ...(chosen.leftover ? [chosen.leftover] : []),
+    ...chosen.leftover,
   ]
   throwOnDiscard(discarded, options)
 
@@ -221,7 +234,7 @@ function repairFragment(
   const flags = [...parser.flags]
   if (leftover && !flags.includes('dangling-dropped'))
     flags.push('unparsed-tail')
-  return { value, flags, leftover }
+  return { value, flags, dropped: [...parser.droppedText], leftover }
 }
 
 /**

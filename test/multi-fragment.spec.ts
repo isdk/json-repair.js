@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { jsonRepair, jsonRepairResult } from '../src/index.js'
+import {
+  SchemaWalker,
+  jsonRepair,
+  jsonRepairResult,
+  looksLikeSchemaEcho,
+  scoreCandidate,
+} from '../src/index.js'
 
 /**
  * LLM output often contains more than one JSON fragment (a draft and a final answer, a
@@ -75,6 +81,69 @@ describe('sibling records where the Schema expects an array', () => {
       { name: 'Ada', age: 25 },
     ])
     expect(result.flags).toContain('sibling-objects-merged')
+  })
+
+  it('flags a Schema the model echoed in perfectly valid JSON', async () => {
+    const echo = '{"properties": {"a": {"type": "string"}}, "required": ["a"]}'
+    const result = await jsonRepairResult(echo, {
+      type: 'object',
+      properties: { a: { type: 'string' } },
+    })
+    expect(result.value).toEqual(JSON.parse(echo))
+    expect(result.flags).toEqual(['schema-echo-detected'])
+  })
+
+  it('reports the text a merged region left unread', async () => {
+    const result = await jsonRepairResult(
+      '{"name": "Noah"} {"name": "Ada"}',
+      people,
+      { wrapArrays: false }
+    )
+    // The region was joined as one document; unwrapped, the parser reads the first record and
+    // stops - the rest is reported rather than lost.
+    expect(result.value).toEqual({ name: 'Noah' })
+    expect(result.flags).toContain('unparsed-tail')
+    expect(result.discarded).toEqual(['{"name": "Ada"}'])
+  })
+
+  it('reads an echo from the text or from the value, and from neither by accident', async () => {
+    expect(
+      looksLikeSchemaEcho('{"properties": {"a": {}}, "required": ["a"]}')
+    ).toBe(true)
+    expect(looksLikeSchemaEcho({ properties: {}, required: [] })).toBe(true)
+    // One keyword is a model's vocabulary, not an echo, and a list is a document.
+    expect(
+      looksLikeSchemaEcho('{ properties: { a: {} }, required: [a] }')
+    ).toBe(true)
+    expect(looksLikeSchemaEcho('{"properties": {"a": {}}}')).toBe(false)
+    expect(looksLikeSchemaEcho({ items: ['a'] })).toBe(false)
+    expect(looksLikeSchemaEcho(42)).toBe(false)
+    expect(looksLikeSchemaEcho(null)).toBe(false)
+  })
+
+  it('counts a null the Schema allows as an answer, and a null it does not as none', async () => {
+    const nullable = await SchemaWalker.create({
+      type: 'object',
+      properties: { a: { type: ['string', 'null'] } },
+      required: ['a'],
+    })
+    expect(scoreCandidate({ a: null }, nullable).score.requiredCovered).toBe(1)
+    const strict = await SchemaWalker.create({
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      required: ['a'],
+    })
+    expect(scoreCandidate({ a: null }, strict).score.requiredCovered).toBe(0)
+  })
+
+  it('joins neighbours separated by a comma as one list', async () => {
+    const result = await jsonRepairResult(
+      '{"name": "A"}, {"name": "B"}, {"name": "C"}',
+      people
+    )
+    expect(result.value).toEqual([{ name: 'A' }, { name: 'B' }, { name: 'C' }])
+    expect(result.flags).toContain('sibling-objects-merged')
+    expect(result.discarded).toEqual([])
   })
 
   it('does not merge lists of scalars into one document', async () => {

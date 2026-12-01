@@ -25,11 +25,11 @@ export class RepairParser {
   private options: RepairOptions
   private readFlags = new Set<RepairFlag>()
   /**
-   * Where a fragment the output never finished begins, once the parser has decided it is one.
-   * Every enclosing container stops there rather than reading the fragment as a member of its
-   * own, so one decision is not re-litigated at each nesting level.
+   * Text the parser deliberately dropped - a key the output never finished, dropped as a
+   * fragment rather than merged into the field before it. Reported to the caller, because text
+   * never goes away silently.
    */
-  private danglingAt: number | null = null
+  private dropped: string[] = []
   private readonly commentStyles: CommentStyle[]
   private readonly literalDialects: LiteralDialect[]
 
@@ -66,6 +66,11 @@ export class RepairParser {
     return this.pos
   }
 
+  /** The text the last {@link parse} call dropped as an unfinished fragment. */
+  get droppedText(): readonly string[] {
+    return this.dropped
+  }
+
   /** How the last {@link parse} call read the document (see {@link RepairFlag}). */
   get flags(): ReadonlySet<RepairFlag> {
     return this.readFlags
@@ -89,7 +94,7 @@ export class RepairParser {
     this.cachedPath = null
     this.cachedDeclaredKeys = []
     this.readFlags.clear()
-    this.danglingAt = null
+    this.dropped = []
     return this.consumeValue()
   }
 
@@ -149,9 +154,18 @@ export class RepairParser {
     // A Schema that says what kind of value belongs here is the authority on it, and
     // coercion applies that. Only where the Schema is silent does the token's own dialect get
     // read: `note: None` under `type: 'string'` stays the word, because the Schema said string.
-    const literal = RepairParser.guidesScalar(currentSchema)
+    let literal = RepairParser.guidesScalar(currentSchema)
       ? undefined
       : this.dialectLiteral(rawValue)
+    // A Schema that lists the allowed values is the authority, but when the token's own
+    // dialect names one of them the reading agrees with the Schema and applies: `{ c: None }`
+    // under `const: null` is null, not the word. `{ e: None }` under `enum: ['None', 'x']` is
+    // the word, because that is what the Schema allowed.
+    if (!literal && currentSchema) {
+      const candidate = this.dialectLiteral(rawValue)
+      if (candidate && RepairParser.allows(currentSchema, candidate.value))
+        literal = candidate
+    }
     if (literal) {
       this.readFlags.add('non-json-literal')
       return literal.value
@@ -162,6 +176,13 @@ export class RepairParser {
     }
 
     return rawValue
+  }
+
+  /** Whether the Schema's own listed values include `value`. */
+  private static allows(schema: any, value: any): boolean {
+    if (schema.enum) return schema.enum.some((v: any) => v === value)
+    if ('const' in schema) return schema.const === value
+    return false
   }
 
   /** Whether the Schema says what kind of value belongs at this path. */
@@ -392,14 +413,16 @@ export class RepairParser {
 
     while (this.pos < this.input.length && this.peek() !== '}') {
       this.skipMemberGap()
-      // A key the output never finished. The object ends here and the fragment is left
-      // unconsumed, so the caller can see it in `RepairResult.discarded`.
-      if (this.isDanglingTail()) {
-        this.danglingAt = this.pos
+      // A key the output never finished: the fragment is dropped and named, and the object
+      // closes as usual. Dropping only the fragment (rather than stopping the whole parse)
+      // lets a sibling record written after the closing brace still be read.
+      const tail = this.danglingTail()
+      if (tail) {
+        this.dropped.push(tail.text)
         this.readFlags.add('dangling-dropped')
+        this.pos = tail.end
         break
       }
-      if (this.danglingAt !== null && this.pos >= this.danglingAt) break
       const lastPos = this.pos
       if (
         !hasBraces &&
@@ -444,11 +467,11 @@ export class RepairParser {
 
       this.skipMemberGap()
       if (this.peek() === ',') {
-        const nextIsKey = this.isLookingAtKey(this.pathStack, this.pos + 1)
-        if (
-          nextIsKey ||
-          (hasBraces && /^\s*[}]/.test(this.input.slice(this.pos + 1)))
-        ) {
+        // Whether a member follows the comma is judged past the gap: a comment written after
+        // the comma is not the reason to stop reading a brace-less record.
+        const after = this.nextMemberPos(this.pos + 1)
+        const nextIsKey = this.isLookingAtKey(this.pathStack, after)
+        if (nextIsKey || (hasBraces && this.input[after] === '}')) {
           this.consumeChar(',')
           this.skipMemberGap()
         } else if (!hasBraces) {
@@ -532,8 +555,6 @@ export class RepairParser {
         continue
       }
       if (this.peek() === '}') break
-      // A fragment an inner container already called unfinished is not another item.
-      if (this.danglingAt !== null && this.pos >= this.danglingAt) break
       const lastPos = this.pos
       this.pathStack.push(index)
       try {
@@ -880,21 +901,34 @@ export class RepairParser {
   }
 
   /**
-   * Whether the document ends with a key that never got its colon or value:
-   * `{"a": 1, "b`. Closing brackets may follow the name, because a model can close the
-   * container and still leave the key hanging. Off with {@link RepairOptions.dangling}.
+   * Whether the text here is a key that never got its colon or value: `{"a": 1, "b`.
+   * Closing brackets may follow the name, because a model can close the container and still
+   * leave the key hanging - and what follows the brackets may be the next record, since two
+   * records joined into one document are read by the same parser. Off with
+   * {@link RepairOptions.dangling}.
    */
   private static readonly DANGLING_TAIL =
-    /^\s*("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|[^\s"',:{}\[\]]+)\s*[}\]]*\s*$/
+    /^\s*("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|[^\s"',:{}\[\]]+)\s*[}\]]*\s*(?:\{|\[|$)/
 
-  private isDanglingTail(startPos: number = this.pos): boolean {
-    if (this.options.dangling === false) return false
-    const tail = RepairParser.DANGLING_TAIL.exec(this.input.slice(startPos))
-    if (!tail) return false
+  private danglingTail(
+    startPos: number = this.pos
+  ): { text: string; end: number } | undefined {
+    if (this.options.dangling === false) return undefined
+    const rest = this.input.slice(startPos)
+    const tail = RepairParser.DANGLING_TAIL.exec(rest)
+    if (!tail) return undefined
     const token = tail[1]
     // A bare number after a comma continues the value in front of it - `{ Population: 12,000 }`
     // is one text, not a field and a key the model forgot to finish.
-    return token[0] === '"' || token[0] === "'" || !/^[\d.+-]+$/.test(token)
+    if (!(token[0] === '"' || token[0] === "'" || !/^[\d.+-]+$/.test(token)))
+      return undefined
+    // The token is the fragment. Its closing brackets belong to the document and stay.
+    return { text: token, end: startPos + tail.index + token.length }
+  }
+
+  /** Whether the text here is a key the output never finished. */
+  private isDanglingTail(startPos: number = this.pos): boolean {
+    return this.danglingTail(startPos) !== undefined
   }
 
   /** Whether `raw` is a string literal that closed itself (ran to input end: it did not). */

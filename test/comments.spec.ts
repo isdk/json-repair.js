@@ -88,6 +88,60 @@ describe('comments where a member is expected', () => {
     ).toEqual([1])
   })
 
+  it('does not stop a brace-less record at a comment', async () => {
+    const flat = {
+      type: 'object',
+      properties: { a: { type: 'integer' }, b: { type: 'integer' } },
+    }
+    expect(
+      await jsonRepair('a: 1, // c\n b: 2', flat, { comments: true })
+    ).toEqual({ a: 1, b: 2 })
+  })
+
+  it('never reads one where a value is expected, so it can land in the value', async () => {
+    // The documented cost of the rule: after a `:` the text is the model's, comment-shaped or
+    // not. A declared `type: 'number'` hides this by pulling the number out of the noise.
+    const text = '{"note": // c\n text}'
+    const result = await jsonRepairResult(
+      text,
+      {
+        type: 'object',
+        properties: { note: { type: 'string' } },
+      },
+      { comments: true }
+    )
+    expect(result.value).toEqual({ note: '// c\n text' })
+    expect(
+      await jsonRepair(
+        '{"a": // c\n 1}',
+        {
+          type: 'object',
+          properties: { a: { type: 'integer' } },
+        },
+        { comments: true }
+      )
+    ).toEqual({ a: 1 })
+  })
+
+  it('comments: [] reads none, like false', async () => {
+    expect(await jsonRepair(commented, undefined, { comments: [] })).toEqual({
+      t: '"x", // note',
+      y: 2,
+    })
+  })
+
+  it('reads a comment inside a fenced block', async () => {
+    const schema = { type: 'object', properties: { a: { type: 'integer' } } }
+    const result = await jsonRepairResult(
+      '```json\n{"a": 1 // c\n}\n```',
+      schema,
+      { comments: true }
+    )
+    expect(result.value).toEqual({ a: 1 })
+    expect(result.flags).toContain('markdown-fence')
+    expect(result.flags).toContain('comment-skipped')
+  })
+
   it('never reads one inside a string', async () => {
     expect(
       await jsonRepair('{"code": "// not a comment", "b": 2}', undefined, {

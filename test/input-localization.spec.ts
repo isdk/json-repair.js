@@ -58,6 +58,24 @@ describe('locating the JSON inside LLM output text', () => {
     expect(await jsonRepair('Here you go:\na: 1', flat)).toEqual({ a: 1 })
   })
 
+  it('finds a brace-less list after prose when the Schema declares its items', async () => {
+    const people = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, age: { type: 'integer' } },
+        required: ['name', 'age'],
+      },
+    }
+    const result = await jsonRepairResult(
+      'Here you go:\nname: Noah, age: 30',
+      people
+    )
+    expect(result.value).toEqual([{ name: 'Noah', age: 30 }])
+    expect(result.errors).toEqual([])
+    expect(result.flags).toContain('implicit-structure')
+  })
+
   it('ignores chatter that follows a complete value', async () => {
     expect(
       await jsonRepair(
@@ -92,6 +110,16 @@ describe('localization never destroys content', () => {
     ).toEqual({ a: 42 })
   })
 
+  it('needs the Schema to read a document written without its braces', async () => {
+    // Without declared keys nothing says that `a:` is a key rather than prose. The value is
+    // not invented and the text is not lost - it is reported as discarded - but the caller
+    // gets no fields out of it.
+    const result = await jsonRepairResult('a: 1 junk')
+    expect(result.value).toBe('')
+    expect(result.flags).toEqual(['trailing-chatter'])
+    expect(result.discarded).toEqual(['a: 1 junk'])
+  })
+
   it('does not treat prose that only looks like a key as structure', async () => {
     // `Hope this helps!` has no colon, but `Note:` in the middle of prose does: the object
     // must still be located, and the prose must not become a property.
@@ -110,6 +138,35 @@ describe('edge cases of locating', () => {
       required: ['name'],
     },
   }
+
+  it('names a fence the model never closed', async () => {
+    const result = await jsonRepairResult('```json\n{"a": 1}', flat)
+    expect(result.value).toEqual({ a: 1 })
+    expect(result.flags).toContain('markdown-fence')
+    expect(result.discarded).toEqual(['```json'])
+  })
+
+  it('wraps a record when the Schema allows an array as one of its types', async () => {
+    const people = {
+      type: ['array', 'object'],
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        required: ['name'],
+      },
+    }
+    const result = await jsonRepairResult('{"name": "A"} {"name": "B"}', people)
+    expect(result.value).toEqual([{ name: 'A' }, { name: 'B' }])
+    expect(result.flags).toContain('sibling-objects-merged')
+  })
+
+  it('puts a single value inside the list the Schema expects', async () => {
+    const result = await jsonRepairResult('"hi"', {
+      type: 'array',
+      items: { type: 'string' },
+    })
+    expect(result.value).toEqual(['hi'])
+  })
 
   it('says when a fragment was cut off', async () => {
     const result = await jsonRepairResult(

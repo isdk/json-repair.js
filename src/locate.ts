@@ -85,7 +85,12 @@ export function findImplicitRecordRegion(
   text: string,
   walker: SchemaWalker
 ): LocatedJson | undefined {
-  const names = walker.declaredPropertyNames([])
+  // The keys of the document are declared at the root, or - when the root is a list the
+  // model wrote without its brackets - at its items.
+  const names = [
+    ...walker.declaredPropertyNames([]),
+    ...(expectsArrayRoot(walker) ? walker.declaredPropertyNames([0]) : []),
+  ]
   if (names.length === 0) return undefined
 
   let earliest: number | undefined

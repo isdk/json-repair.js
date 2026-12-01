@@ -104,6 +104,26 @@ describe('a quoted value whose quote was never closed', () => {
     ).toEqual({ v: 12, n: 'x' })
   })
 
+  it('is not about a quote the document escaped', async () => {
+    const text = '{ t: "a \\"b c\\" d", y: 1 }'
+    expect((await jsonRepairResult(text, papers)).value).toEqual({
+      t: 'a "b c" d',
+      y: 1,
+    })
+    expect(
+      (await jsonRepairResult(text, papers, { unescapedQuotes: 'lookahead' }))
+        .value
+    ).toEqual({ t: 'a "b c" d', y: 1 })
+  })
+
+  it('loses nothing when the document itself was cut off at a quote', async () => {
+    const result = await jsonRepairResult('{"t": "a "b"', papers, {
+      unescapedQuotes: 'lookahead',
+    })
+    expect(result.value.t).toBe('a "b')
+    expect(result.discarded).toEqual([])
+  })
+
   it('applies to nested values too', async () => {
     const nested = {
       type: 'object',

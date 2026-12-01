@@ -4,6 +4,7 @@ import {
   SchemaWalker,
   jsonRepairResult,
   renderValidatorErrors,
+  validateValue,
 } from '../src/index.js'
 
 /**
@@ -76,6 +77,102 @@ describe('validation of a repaired value', () => {
     expect(messages).toContain('above maximum 120')
   })
 
+  it('checks each keyword the validator claims', async () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        s: { type: 'string', minLength: 3, maxLength: 4, pattern: '^x' },
+        wide: { type: 'string', maxLength: 2 },
+        n: { type: 'integer', minimum: 6, maximum: 9 },
+        open: { type: 'integer', minimum: 6, exclusiveMinimum: true },
+        high: { type: 'integer', maximum: 9, exclusiveMaximum: true },
+        list: {
+          type: 'array',
+          minItems: 4,
+          maxItems: 2,
+          items: { type: 'string' },
+        },
+        when: { type: 'string', format: 'date' },
+        kind: { const: 'fixed' },
+      },
+      additionalProperties: false,
+    }
+    const walker = await SchemaWalker.create(schema)
+    const errors = validateValue(
+      {
+        s: 'ab',
+        wide: 'abc',
+        n: 5,
+        open: 6,
+        high: 9,
+        list: [1, 2, 3],
+        when: 'yesterday',
+        kind: 'other',
+        extra: 1,
+      },
+      walker
+    )
+    const messages = errors.map((e) => `${e.path}: ${e.message}`)
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/s: shorter than minLength 3/),
+        expect.stringMatching(/s: does not match pattern/),
+        expect.stringMatching(/wide: longer than maxLength 2/),
+        expect.stringMatching(/high: must be below maximum 9/),
+        expect.stringMatching(/n: below minimum 6/),
+        expect.stringMatching(/open: must be above minimum 6/),
+        expect.stringMatching(/list: fewer than minItems 4/),
+        expect.stringMatching(/list: more than maxItems 2/),
+        expect.stringMatching(/list.*expected string, got number/),
+        expect.stringMatching(/when: does not match format date/),
+        expect.stringMatching(/kind: .*const/),
+        expect.stringMatching(/extra: property is not declared/),
+      ])
+    )
+    // A keyword the value satisfies says nothing, and a `const` the value matches by content
+    // (the repair may have coerced it) is not an error either.
+    const strict = await SchemaWalker.create({
+      type: 'object',
+      properties: {
+        s: { type: 'string', minLength: 3, maxLength: 4, pattern: '^x' },
+        n: { type: 'integer', minimum: 6, maximum: 9 },
+        open: { type: 'integer', minimum: 6, exclusiveMinimum: true },
+        list: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 4,
+          items: { type: 'string' },
+        },
+        when: { type: 'string', format: 'date' },
+        kind: { const: 'fixed' },
+      },
+    })
+    expect(
+      validateValue(
+        {
+          s: 'xyz',
+          wide: 'ab',
+          n: 7,
+          open: 7,
+          high: 8,
+          list: ['a', 'b'],
+          when: '2020-01-02',
+          kind: 'fixed',
+        },
+        strict
+      )
+    ).toEqual([])
+    expect(
+      validateValue(
+        { v: 3 },
+        await SchemaWalker.create({
+          type: 'object',
+          properties: { v: { const: 3 } },
+        })
+      )
+    ).toEqual([])
+  })
+
   it('caps the rendered list so a retry prompt stays short', async () => {
     const walker = await SchemaWalker.create({
       type: 'object',
@@ -89,5 +186,30 @@ describe('validation of a repaired value', () => {
     )
     expect(r.errors).toHaveLength(10)
     expect(renderValidatorErrors(r.errors, 6).split('\n')).toHaveLength(6)
+  })
+
+  it('says nothing about a pattern it cannot compile, or a key it does not type', async () => {
+    // A pattern the host engine cannot compile is not the document's fault: a repair loop
+    // must not die on a typo in the caller's own Schema.
+    const broken = await SchemaWalker.create({
+      type: 'object',
+      properties: { s: { type: 'string', pattern: '(' } },
+    })
+    expect(validateValue({ s: 'anything' }, broken)).toEqual([])
+  })
+
+  it('names the types a key is declared to hold', async () => {
+    const walker = await SchemaWalker.create({
+      type: 'object',
+      properties: { a: { type: ['string', 'null'] }, b: { type: 'integer' } },
+    })
+    expect(walker.getExpectedTypes([], 'a')).toEqual(['string', 'null'])
+    expect(walker.getExpectedTypes([], 'b')).toEqual(['integer'])
+    expect(walker.getExpectedTypes([], 'zzz')).toEqual([])
+    const untyped = await SchemaWalker.create({
+      type: 'object',
+      properties: { free: {} },
+    })
+    expect(untyped.getExpectedTypes([], 'free')).toEqual([])
   })
 })

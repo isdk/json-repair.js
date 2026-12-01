@@ -89,17 +89,36 @@ export function scoreCandidate(
 }
 
 /**
- * Whether the text of a fragment reads like the model reproduced the Schema instead of
- * filling it in. This cannot be found in the parsed value: the echo is usually swallowed by
- * greedy capture on the way to the real keys, and it is still the same failure.
+ * Whether the model reproduced the Schema instead of filling it in.
+ *
+ * Given the fragment's text, Schema keywords are counted where they are written - the usual
+ * place to look, because an echo is often swallowed by greedy capture on the way to the real
+ * keys. Given a repaired value, its own keys are counted: a weaker signal (a document with
+ * one real `items` field is not an echo), which is why one keyword is never enough here
+ * either way. Anything else - a number, a string that is not text - is not an echo.
  */
-export function looksLikeSchemaEcho(text: string): boolean {
-  const keywords = text.match(SCHEMA_KEYWORD_KEY)
-  return (keywords?.length ?? 0) >= 2
+export function looksLikeSchemaEcho(fragment: unknown): boolean {
+  if (typeof fragment === 'string')
+    return (fragment.match(SCHEMA_KEYWORD_KEY)?.length ?? 0) >= 2
+  if (fragment && typeof fragment === 'object' && !Array.isArray(fragment))
+    return (
+      Object.keys(fragment).filter((key) => SCHEMA_KEYWORD_NAMES.has(key))
+        .length >= 2
+    )
+  return false
 }
 
+// Written lax (`properties: ...`) or written as real JSON (`"properties": ...`): an echoed
+// Schema is usually valid JSON, so the quotes are part of what has to be recognised.
 const SCHEMA_KEYWORD_KEY =
-  /(?:^|[{,]\s*)(?:\$schema|\$id|\$ref|\$defs|additionalProperties|properties|required|definitions|enum|anyOf|allOf|oneOf|items)\s*:/g
+  /(?:^|[{,]\s*)["']?(?:\$schema|\$id|\$ref|\$defs|additionalProperties|properties|required|definitions|enum|anyOf|allOf|oneOf|items)["']?\s*:/g
+
+const SCHEMA_KEYWORD_NAMES = new Set(
+  (
+    '$schema $id $ref $defs additionalProperties properties required definitions ' +
+    'enum anyOf allOf oneOf items'
+  ).split(' ')
+)
 
 /** Whether a value actually says something, given what the Schema allows. */
 function isUsable(value: any, schema: any): boolean {

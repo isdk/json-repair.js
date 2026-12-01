@@ -23,6 +23,16 @@ const stringSchema = {
 }
 
 describe('coerceTypes: type "string"', () => {
+  it('reads the word "null" as null where a union allows null', async () => {
+    const schema = {
+      type: 'object',
+      properties: { v: { type: ['integer', 'null'] } },
+    }
+    expect(await jsonRepair('{ v: "null" }', schema)).toEqual({ v: null })
+    expect(await jsonRepair('{ v: 3 }', schema)).toEqual({ v: 3 })
+    expect(await jsonRepair('{ v: "three" }', schema)).toEqual({ v: 'three' })
+  })
+
   it.each([
     ['{ Population: 12 }', '12'],
     ['{"Population": 12}', '12'],

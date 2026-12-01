@@ -40,6 +40,109 @@ describe('a document cut off in the middle of a key', () => {
     ).toEqual({ a: '1, "b' })
   })
 
+  it('drops the hanging key and keeps the record written beside it', async () => {
+    const ac = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          a: { type: 'integer' },
+          b: { type: 'integer' },
+          c: { type: 'integer' },
+        },
+      },
+    }
+    const result = await jsonRepairResult('{"a": 1, "b"} {"c": 2}', ac)
+    expect(result.value).toEqual([{ a: 1 }, { c: 2 }])
+    expect(result.discarded).toEqual(['"b"'])
+    expect(result.flags).toContain('dangling-dropped')
+    expect(result.flags).toContain('sibling-objects-merged')
+
+    const twoPeople = await jsonRepairResult(
+      '[{"name": "Noah"}, {"name": "Ada", "age"',
+      {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { name: { type: 'string' } },
+          required: ['name'],
+        },
+      }
+    )
+    expect(twoPeople.value).toEqual([{ name: 'Noah' }, { name: 'Ada' }])
+    expect(twoPeople.discarded).toEqual(['"age"'])
+  })
+
+  it('drops no key that has its value after it', async () => {
+    const ac = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          a: { type: 'integer' },
+          b: { type: 'integer' },
+          c: { type: 'integer' },
+        },
+      },
+    }
+    const whole = await jsonRepairResult('{"a": 1, "b": 2} {"c": 3}', ac)
+    expect(whole.value).toEqual([{ a: 1, b: 2 }, { c: 3 }])
+    expect(whole.discarded).toEqual([])
+
+    const off = await jsonRepairResult('{"a": 1, "b"} {"c": 2}', ac, {
+      dangling: false,
+    })
+    expect(off.discarded).toEqual([])
+    expect(off.flags).not.toContain('dangling-dropped')
+  })
+
+  it('onDiscard: throw refuses a repair that dropped a fragment', async () => {
+    await expect(
+      jsonRepairResult('{"a": 1, "b', undefined, {
+        onDiscard: 'throw',
+      })
+    ).rejects.toThrow(/discarded/)
+  })
+
+  it('onDiscard: ignore drops the fragment and says nothing about it', async () => {
+    const result = await jsonRepairResult('{"a": 1, "b', undefined, {
+      onDiscard: 'ignore',
+    })
+    expect(result.value).toEqual({ a: 1 })
+    expect(result.discarded).toEqual([])
+    expect(result.flags).toContain('dangling-dropped')
+  })
+
+  it('locate: false still honours the switch', async () => {
+    const result = await jsonRepairResult('{"a": 1, "b', undefined, {
+      locate: false,
+    })
+    expect(result.value).toEqual({ a: 1 })
+    expect(result.discarded).toEqual(['"b'])
+  })
+
+  it('a list keeps a value it was cut off in, and opens a record it was cut off in', async () => {
+    const people = {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, age: { type: 'integer' } },
+        required: ['name'],
+      },
+    }
+    expect(await jsonRepair('[{"name": "Noah", ', people)).toEqual([
+      { name: 'Noah' },
+    ])
+    const cutRecord = await jsonRepairResult(
+      '[{"name": "Noah"}, {"age":',
+      people
+    )
+    expect(cutRecord.value).toEqual([{ name: 'Noah' }, {}])
+    expect(
+      cutRecord.errors.some((e) => e.message.includes('missing required'))
+    ).toBe(true)
+  })
+
   it('leaves a cut-off value alone - that is a value, not a key', async () => {
     expect(await jsonRepair('{"a": "some text')).toEqual({ a: 'some text' })
     expect(await jsonRepair('{"a": 1, "b": "x, "c')).toEqual({
