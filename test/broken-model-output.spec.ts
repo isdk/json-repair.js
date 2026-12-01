@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { jsonRepair } from '../src/index.js'
 
 /**
- * A corpus of the way model output actually breaks, taken from the unit cases in Appendix B
- * of 'Self-Healing JSON Generation in Small Language Models'
- * (doi:10.21203/rs.3.rs-11641294/v1). The corpus is external on purpose: it is what another
- * implementation promises, so every case here that we did not pass was a gap we knew about
- * rather than one we had not noticed.
+ * A corpus of the way model output actually breaks: a fence, prose around it, stray commas,
+ * unquoted tokens, a missing comma, output that stopped mid-token, and literals from the
+ * language the model was trained on. The list is the unit cases of Appendix B in 'Self-Healing
+ * JSON Generation in Small Language Models' (doi:10.21203/rs.3.rs-11641294/v1), so the
+ * yardstick is external rather than self-chosen.
  *
- * The second block is the cases that needed a decision rather than a fix - consuming text the
- * document wrote is not something the parser should do unasked, so those repairs are switches.
+ * The second block holds the repairs that consume text the document wrote: they prevent one
+ * failure by accepting another, so the caller has to ask for them.
  */
 const cases: [string, string, any][] = [
   ['Markdown fence', '```json\n{"a": 1}\n```', { a: 1 }],

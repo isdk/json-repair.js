@@ -192,15 +192,16 @@ renderValidatorErrors(errors, 6)
 ```
 
 `errors` is what a retry prompt needs, and `renderValidatorErrors` keeps it to the few lines a
-small model actually follows. The order that pays is repair first, retry second: deterministic
-repair costs nothing and removes most failures, so feedback is only spent on what is left —
-feedback alone cannot break a formatting habit that code breaks for free.
+small model actually follows. Repair first, then retry: syntax, type and structure are settled
+deterministically and cost nothing, so a second model call is spent only on what no code can
+know — an answer that is well formed and wrong.
 
-> The failure mix this section is built around is measured in an unreviewed preprint,
-> [doi:10.21203/rs.3.rs-11641294/v1](https://doi.org/10.21203/rs.3.rs-11641294/v1), which
-> evaluates the layers separately on models from 360M to 1.5B parameters: deterministic repair and
-> Schema coercion lifted schema validity from 16.7% to 67.8% with no extra model call, validator
-> feedback alone reached 21.1%, and 45.6% of the accepted outputs still contained a wrong field.
+A retry cannot see a placeholder either. `"name": ""` satisfies the Schema, and a model asked to
+fix an error it does not have writes the placeholder again, so the repair names it:
+`empty-required` (a required string left empty), `schema-echo-detected` (the Schema copied back
+as the answer), `ambiguous-candidates` (two fragments that fit equally well). Every decision the
+repair made is in `flags` — the full list is `RepairFlag` in the API docs — so accepting,
+retrying or escalating is a decision made on evidence, not on "it parsed".
 
 ## 🧭 How Property Boundaries Are Detected
 
@@ -294,7 +295,7 @@ wrote stays in the value: rewriting those would change the model's content, not 
 - **Prose that repeats a declared key is cut there.** Declared keys are breakpoints, so `{ summary: the Official language: Italian is wrong, Official language: Italian }` reads `summary = 'the'`. If a value may legitimately repeat a declared key, have the model quote its keys or pick a less colliding property name.
 - **A backslash that was meant as a path separator cannot be recovered.** `{ "path": "C:\new\test" }` really does contain the escapes `\n` and `\t`, so the value is `C:`, a newline, `ew`, a tab and `est`. Only `"C:\\new\\test"` is a Windows path, and no repairer can tell the two apart, so we do not guess.
 - **Trailing prose after a record that has no braces is kept**: `Here you go:\nname: Ada\nHope this helps!` yields `name = 'Ada\nHope this helps!'`. A brace-less value can only be cut where the Schema names the next key — a `city:` after it would cut, a sentence after it cannot be known to be prose.
-- **Fences and prose are located, not rewritten**: the wrapper text around the JSON is dropped and listed in `RepairResult.discarded`. Pass `locate: false` to get the old contract back — the whole string treated as one JSON document.
+- **Fences and prose are located, not rewritten**: the wrapper text around the JSON is dropped and listed in `RepairResult.discarded`. Set `locate: false` to treat the whole string as one JSON document — nothing is located, so nothing is discarded.
 
 ## ⚙️ Repair Options
 
@@ -310,7 +311,7 @@ wrote stays in the value: rewriting those would change the model's content, not 
 | `onMultiple`            | `'best'`       | How to choose when the text holds more than one fragment: `'best'` ranks them by how well they fit the Schema and takes the winner (ties go to the last fragment, reported as `ambiguous-candidates`); `'last'` / `'first'` ignore the ranking; `'throw'` rejects the input and lists the fragments with their scores.                                                                                                                                                                  |
 | `onDiscard`             | `'report'`     | `'throw'` refuses a repair that had to drop prose or a losing fragment; `'ignore'` drops them without listing them in `RepairResult.discarded`.                                                                                                                                                                                                                                                                                                                                         |
 | `wrapArrays`            | `true`         | Whether a record the Schema expects inside a list is read as an item: `{ name: Ada }` under an array Schema becomes `[{ name: 'Ada' }]`, and sibling records written side by side become the items. `false` keeps what the document wrote, at the cost of the record's keys no longer being resolved against `items` (no coercion, values can run together).                                                                                                                            |
-| `dangling`              | `true`         | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`). `false` writes the fragment into the field before it, as earlier versions did; the fragment is listed in `discarded` and flagged `dangling-dropped` either way.                                                                                                                                                                                                                                       |
+| `dangling`              | `true`         | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`), listing the fragment in `discarded` and flagging `dangling-dropped`. `false` keeps the fragment inside the field in front of it.                                                                                                                                                                                                                                                                      |
 | `literals`              | `true`         | Which bare tokens are read as a literal of another language: `'python'` (`True`/`False`/`None`), `'js'` (`undefined`), `true` for both, `false` or `[]` for neither. A Schema that names a type at the path outranks it, and a quoted `"True"` is always a string.                                                                                                                                                                                                                      |
 | `comments`              | `false`        | Which comment styles are skipped between members: `'line'` (`//`), `'block'` (`/* */`, only when closed), `'hash'` (`#`), `true` for all three. Never read inside a string or a bare token, so `https://x` and `#123` are safe at every setting.                                                                                                                                                                                                                                        |
 | `unescapedQuotes`       | `'keep'`       | Where a quoted value ends when the model left a quote unescaped: `'declared'` uses a Schema-declared member after the quote as the anchor, `'lookahead'` judges by the text alone. `'keep'` infers nothing.                                                                                                                                                                                                                                                                             |

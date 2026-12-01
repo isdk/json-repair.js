@@ -103,8 +103,8 @@ export interface RepairOptions {
    *
    * A style is never recognised inside a string or inside a bare token, so
    * `url: https://x.com/a`, `issue: #123` and `"#ff0000"` survive every setting. With the
-   * default, a comment written between two fields ends up inside one of them - that is the
-   * cost the switch lets you take or leave. Emits `comment-skipped`.
+   * default, a comment written between two fields ends up inside one of them; turning the
+   * switch on is what prevents that. Emits `comment-skipped`.
    */
   comments?: boolean | CommentStyle[]
 
@@ -121,7 +121,7 @@ export interface RepairOptions {
    *   can carry it, so the reported errors point at the field instead of the parser inventing
    *   a value that cannot be serialised.
    * - `true`     - both dialects, which is the default. `false` or `[]` - neither: the token
-   *   becomes the string it spells, as in earlier versions.
+   *   becomes the string it spells.
    *
    * A model trained on JavaScript does not write `None` and a Python-trained one rarely writes
    * `undefined`, so the list is how you say which of them can occur. It never applies to a
@@ -134,12 +134,12 @@ export interface RepairOptions {
   /**
    * Whether a key or separator the output was cut off at is dropped or kept.
    *
-   * `{"a": 1, "b`: `true` (default) gives `{ a: 1 }`; `false` gives `{ a: '1, "b' }`, which
-   * is what earlier versions produced. Keeping is not the more conservative reading - it
-   * writes the fragment into a field that was already correct - which is why dropping is the
-   * default. The dropped text is listed in {@link RepairResult.discarded} and the repair is
-   * flagged `dangling-dropped`, so nothing disappears without a trace. Only the end of the
-   * document is affected: a broken key in the middle is syntax to repair, not a fragment.
+   * `{"a": 1, "b`: `true` (default) gives `{ a: 1 }`. `false` gives `{ a: '1, "b' }` - the
+   * fragment written into a field that was already correct, which is exactly what this option
+   * exists to prevent. Dropping is the default, and the dropped text is listed in
+   * {@link RepairResult.discarded} and flagged `dangling-dropped`, so nothing disappears
+   * without a trace. Only the end of the document is affected: a broken key in the middle is
+   * syntax to repair, not a fragment.
    */
   dangling?: boolean
 

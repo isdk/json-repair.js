@@ -183,13 +183,13 @@ renderValidatorErrors(errors, 6)
 ```
 
 `errors` 正是重试提示词需要的东西，`renderValidatorErrors` 把它压到小模型还跟得上的几行。
-划算的顺序是先修复、后重试：确定性修复不花钱，且能消掉大部分失败，反馈只花在剩下的问题上——
-反馈打破不了一个格式习惯，而代码可以免费打破它。
+先修复，后重试：语法、类型、结构都由确定性代码解决，成本为零；第二次模型调用只该花在代码无从得知的地方——
+一个格式正确但内容错误的答案。
 
-> 本节围绕的失败分布来自一篇未评审的预印本
-> [doi:10.21203/rs.3.rs-11641294/v1](https://doi.org/10.21203/rs.3.rs-11641294/v1)：
-> 它在 360M–1.5B 参数的模型上分层评估——确定性修复 + schema 强制把 schema 合法率从 16.7%
-> 提到 67.8%（零额外调用），只用校验反馈只有 21.1%，而通过校验的输出里仍有 45.6% 至少有一个字段是错的。
+重试也看不见占位符。`"name": ""` 满足 schema，让模型去修一个它并不存在的错误，它只会再写一遍，
+所以修复过程自己会点名：`empty-required`（必填字符串留空）、`schema-echo-detected`（把 schema 原样抄回来当答案）、
+`ambiguous-candidates`（两个片段同样合规）。修复过程做过的每个决定都在 `flags` 里（完整列表见 API 文档的 `RepairFlag`），
+因此接受、重试还是换更大的模型，是依据证据决定，而不是因为“它解析成功了”。
 
 ## 🧭 属性边界是如何判定的
 
@@ -252,7 +252,7 @@ renderValidatorErrors(errors, 6)
 - **值里重复出现已声明的键名时会被截断。** 声明过的键就是断点，所以 `{ summary: the Official language: Italian is wrong, Official language: Italian }` 会读成 `summary = 'the'`。如果值确实可能重复某个已声明的键名，就让模型给键加引号，或者换一个不会碰撞的属性名。
 - **当作路径分隔符的反斜杠无法被恢复。** `{ "path": "C:\new\test" }` 里确实就是 `\n` 和 `\t` 两个转义，所以值是 `C:`、换行、`ew`、制表符、`est` —— 文档写的是什么就是什么；只有 `"C:\\new\\test"` 才是 Windows 路径。没有任何修复器能区分两者，我们也不猜。
 - **没有花括号的记录，其后的散文会被保留**：`Here you go:\nname: Ada\nHope this helps!` 会得到 `name = 'Ada\nHope this helps!'`。没有花括号的值只能在 schema 点名下一个键的地方切断——后面跟 `city:` 能切，后面是一句话则无从判断它是散文。
-- **围栏与散文是被定位、被丢弃的**：JSON 外面的包裹文本会被丢掉，并列入 `RepairResult.discarded`。传 `locate: false` 可恢复旧的契约——把整个字符串当成一个 JSON 文档。
+- **围栏与散文是被定位、被丢弃的**：JSON 外面的包裹文本会被丢掉，并列入 `RepairResult.discarded`。设为 `locate: false` 时，整个字符串被当成一个 JSON 文档——不做定位，也就没有丢弃。
 
 ## ⚙️ 修复选项
 
@@ -268,7 +268,7 @@ renderValidatorErrors(errors, 6)
 | `onMultiple`            | `'best'`       | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。                                                                                                                                                                             |
 | `onDiscard`             | `'report'`     | `'throw'`：只要修复过程中丢弃了散文或落选片段就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。                                                                                                                                                                                                                                                                          |
 | `wrapArrays`            | `true`         | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。                                                                                                                                             |
-| `dangling`              | `true`         | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`）。设为 `false` 则把残片并入前面的字段（旧版行为）；残片始终会列入 `discarded` 并带上 `dangling-dropped` 标记。                                                                                                                                                                                                              |
+| `dangling`              | `true`         | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。                                                                                                                                                                                                                            |
 | `literals`              | `true`         | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。                                                                                                                                                         |
 | `comments`              | `false`        | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全。                                                                                                                                                                             |
 | `unescapedQuotes`       | `'keep'`       | 模型漏写引号时，引号值在哪里结束：`'declared'` 以引号之后 schema 声明过的成员作为锚点，`'lookahead'` 仅凭文本形状判断，`'keep'` 不做任何推断。                                                                                                                                                                                                                                             |
