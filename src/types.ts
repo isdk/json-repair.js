@@ -68,6 +68,59 @@ export interface RepairOptions {
    * which is respected on its own when validating incoming keys.
    */
   additionalProperties?: 'keep' | 'remove'
+
+  /**
+   * Whether a record the Schema expects inside a list is read as one item: a single object
+   * under a root `array` becomes `[object]`, and sibling records written side by side
+   * (`{...} {...}`, or the same without braces) become the items of that list.
+   *
+   * Enabled by default - the structure was declared by the Schema, so it is not a guess.
+   * Set it to `false` to keep the value exactly as the document wrote it and let the
+   * reported `errors` say what is missing. The cost: the record is no longer looked up
+   * against `items`, so its own keys lose their Schema guide - coercion stops applying and
+   * a value can run into the next key. That is why the default is `true`.
+   */
+  wrapArrays?: boolean
+
+  /**
+   * Whether to look for the JSON inside the input text first.
+   *
+   * LLM output is text, not a document: the JSON often sits inside a Markdown fence and
+   * between sentences. With `true` (the default) the input is scanned for
+   * quote-aware, escape-aware, bracket-balanced JSON regions and the best one is repaired;
+   * prose and fences around it are dropped and reported. With `false` the whole string is
+   * parsed as if it were already a JSON document (the behaviour up to 0.1.x).
+   *
+   * Input that already parses as JSON is never touched either way.
+   */
+  locate?: boolean
+
+  /**
+   * How to choose when the input contains more than one JSON fragment.
+   *
+   * - `'best'` (default): rank the fragments by how well they fit the Schema - fewer
+   *   validation errors, more `required` fields carrying real values, more declared fields,
+   *   fewer undeclared keys - and take the winner. A tie is decided by position, last first,
+   *   because a model usually drafts before it answers; the tie is then reported as
+   *   `ambiguous-candidates` rather than hidden.
+   * - `'last'` / `'first'`: take the position regardless of how well the fragment fits. The
+   *   Schema errors of the chosen fragment are still reported.
+   * - `'throw'`: reject the input outright and list the candidates with their scores.
+   *
+   * Without a Schema the ranking has no information to work with, so it collapses to the
+   * position rule (the last fragment).
+   */
+  onMultiple?: 'best' | 'last' | 'first' | 'throw'
+
+  /**
+   * What to do with text the repair dropped on the floor (prose, fences, losing fragments).
+   *
+   * - `'report'` (default): drop it, but list it in `RepairResult.discarded`.
+   * - `'throw'`: refuse the input - a caller that cannot afford to lose content should not
+   *   accept a repair that discards any.
+   * - `'ignore'`: drop it silently.
+   */
+  onDiscard?: 'report' | 'throw' | 'ignore'
 }
 
 /**
@@ -75,3 +128,89 @@ export interface RepairOptions {
  * A list of strings (keys) and numbers (indices).
  */
 export type JSONPath = (string | number)[]
+
+/**
+ * A named observation about the input or about the choices the repair made.
+ * Flags exist so that a caller can see which failures it is paying for instead of
+ * guessing from the output - the failure taxonomy of LLM output is what tells an operator
+ * whether another model call is worth spending.
+ *
+ * - Input shape: `markdown-fence`, `prose-prefix`, `trailing-chatter`,
+ *   `implicit-structure`, `truncated-candidate`
+ * - Decisions taken: `sibling-objects-merged`, `extra-fragments-dropped`,
+ *   `duplicate-candidates`, `ambiguous-candidates`
+ * - Content suspicions: `empty-required` (a `required` string field satisfied by `""` -
+ *   schema-valid and information-free), `schema-echo-detected` (the model reproduced the
+ *   Schema instead of filling it in)
+ */
+export type RepairFlag =
+  | 'markdown-fence'
+  | 'prose-prefix'
+  | 'trailing-chatter'
+  | 'implicit-structure'
+  | 'truncated-candidate'
+  | 'sibling-objects-merged'
+  | 'extra-fragments-dropped'
+  | 'duplicate-candidates'
+  | 'ambiguous-candidates'
+  | 'empty-required'
+  | 'schema-echo-detected'
+
+/**
+ * How well one fragment fits the Schema. Compared in this order:
+ * `errors` ascending, then `requiredCovered`, `declaredCovered` descending,
+ * then `schemaEchoKeys` ascending. A single extra key is not held against a fragment -
+ * `additionalProperties` is the caller's business, not a ranking signal - but a fragment
+ * built out of Schema keywords is.
+ *
+ * Coverage counts only fields that carry a usable value: `""` and a `null` the Schema does
+ * not allow are not "covered", which is what stops a placeholder-only fragment from beating
+ * a fragment with real data.
+ */
+export interface CandidateScore {
+  errors: number
+  requiredCovered: number
+  declaredCovered: number
+  /** Keys the Schema never declared. Reported, and used to rank only via `schemaEchoKeys`. */
+  undeclaredKeys: number
+  /** How many of those undeclared keys are JSON Schema keywords - the echo signature. */
+  schemaEchoKeys: number
+}
+
+/**
+ * A JSON region located inside a larger piece of text, given as offsets into that text so
+ * the caller can line it up against what the model actually returned.
+ */
+export interface LocatedJson {
+  start: number
+  end: number
+  text: string
+  flags: RepairFlag[]
+}
+
+/**
+ * A JSON fragment found in the input text, with the score it earned against the Schema.
+ */
+export interface JsonCandidate extends LocatedJson {
+  score: CandidateScore
+}
+
+/**
+ * A JSON Schema violation, located by path so it can be handed back to a model verbatim.
+ */
+export interface ValidationError {
+  path: JSONPath
+  message: string
+}
+
+/**
+ * Everything a repair produced: the value, what was noticed about the input, what still
+ * fails against the Schema, and what was discarded to get there.
+ */
+export interface RepairResult<T = any> {
+  value: T
+  flags: RepairFlag[]
+  errors: ValidationError[]
+  candidates: JsonCandidate[]
+  discarded: string[]
+}

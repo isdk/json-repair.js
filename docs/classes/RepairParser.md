@@ -6,7 +6,7 @@
 
 # Class: RepairParser
 
-Defined in: [parser.ts:8](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/parser.ts#L8)
+Defined in: [parser.ts:8](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L8)
 
 A state-machine based parser that repairs and extracts structured data from broken JSON strings.
 It uses a JSON Schema to guide the parsing process, especially for handling ambiguous or missing syntax.
@@ -17,7 +17,7 @@ It uses a JSON Schema to guide the parsing process, especially for handling ambi
 
 > **new RepairParser**(`walker`, `options?`): `RepairParser`
 
-Defined in: [parser.ts:21](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/parser.ts#L21)
+Defined in: [parser.ts:21](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L21)
 
 Creates a new RepairParser instance.
 
@@ -39,13 +39,47 @@ Configuration options for the repair process.
 
 `RepairParser`
 
+## Accessors
+
+### consumed
+
+#### Get Signature
+
+> **get** **consumed**(): `number`
+
+Defined in: [parser.ts:34](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L34)
+
+Where the last [parse](#parse) call stopped, as an offset into the trimmed string the
+parser worked on. Whatever follows it is not part of the document - the text a caller
+needs when it wants to know what a repair left behind.
+
+##### Returns
+
+`number`
+
+***
+
+### remainder
+
+#### Get Signature
+
+> **get** **remainder**(): `string`
+
+Defined in: [parser.ts:39](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L39)
+
+The text after the parsed document, as the parser saw it (see [consumed](#consumed)).
+
+##### Returns
+
+`string`
+
 ## Methods
 
 ### parse()
 
 > **parse**(`input`): `any`
 
-Defined in: [parser.ts:35](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/parser.ts#L35)
+Defined in: [parser.ts:49](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/parser.ts#L49)
 
 Parses the input string and returns the repaired JavaScript object.
 

@@ -37,9 +37,13 @@ Standard `json-repair` libraries only fix syntax. **@isdk/json-repair** uses you
   - **Boolean Variants**: Recognizes `yes/no`, `on/off`, `1/0`, `确定/取消` as booleans.
   - **Declared Strings Stay Text**: `{ Population: 12 }` against `{ type: 'string' }` yields `"12"`, and the digits are taken from the document, so `{ id: 01234 }` yields `"01234"`.
 - **Implicit Structure Support**: Automatically repairs missing braces in objects and arrays.
+- **Escape-Faithful Strings**: a string the strict path parses decodes exactly as `JSON.parse` does (`\n`, `\t`, `\/`, `\uXXXX`, surrogate pairs). JSON5-style `\xNN` decodes to the character it names, and an escape of a character that never needs one is unwrapped (`"\$10"` → `"$10"`).
 - **Robust Property Boundaries**: quoted keys may contain spaces and punctuation (`"Official language": "Italian"`), and a multi-word key the Schema declares is recognised even when the document leaves it unquoted; a value that parses cleanly is never re-tokenized, so valid JSON round-trips exactly like `JSON.parse`.
 - **Fuzzy Key Matching**: `user_name`, `userName` and `USER NAME` resolve to the property your Schema declares, and the output carries the declared name.
 - **Prototype-Safe Output**: keys such as `__proto__` or `constructor` are stored as own data properties, exactly as `JSON.parse` leaves them.
+- **Locates the JSON First**: Markdown fences, `Sure! Here is the JSON:` preambles and trailing chatter are found and set aside — quote-aware, so a fence that lives _inside_ a string value survives.
+- **Structure Is Split and Merged**: records written side by side under an `array` Schema become items; when a reply holds several fragments, the one that fits the Schema best wins.
+- **Diagnostics, Not Only a Value**: `jsonRepairResult()` reports what it noticed (`flags`), what still fails (`errors`, ready to feed a retry), what it chose between (`candidates`) and what it threw away (`discarded`).
 - **Performance**: Support for reusing `SchemaWalker` instances for high-throughput batch processing.
 
 ## 📦 Installation
@@ -124,6 +128,84 @@ for (const item of brokenItems) {
 }
 ```
 
+## 🧭 Where the JSON Starts
+
+A model's reply is text, not a document. It wraps the JSON in a fence, and dresses it up in
+sentences. `jsonRepair` finds the JSON first, then repairs it:
+
+````typescript
+await jsonRepair('```json\n{ name: Ada }\n```', schema)
+// { name: 'Ada' }            flags: ['markdown-fence']
+
+await jsonRepair('```json\n{ name: Ada }\n```\nHope this helps!', schema)
+// { name: 'Ada' }            flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+
+await jsonRepair('Here you go:\nname: Ada', schema)
+// { name: 'Ada' }            flags: ['prose-prefix', 'implicit-structure']
+````
+
+- The scan is quote-aware and bracket-aware, so `{ "code": "```json\n{}\n```" }` keeps its
+  content intact. A regular expression that strips fences would hand you `{}` instead.
+- Input that already parses as JSON is never relocated, which is what keeps valid JSON
+  round-tripping exactly like `JSON.parse`.
+- Everything that was thrown away is listed in `discarded`. `onDiscard: 'throw'` refuses a
+  repair that discards anything, for callers that cannot afford to lose content.
+
+### More than one fragment
+
+A reply often holds several JSON fragments: a draft and a final answer, a decoy, or records laid
+out side by side where the Schema expects an array. The Schema says which one to keep, so it is a
+measurement rather than a guess. Fragments are ranked by:
+
+| Compared first                             | Then                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| fewer Schema violations (`errors`)         | more `required` fields carrying a real value (`""` carries nothing)      |
+| more declared fields carrying a real value | fewer JSON Schema keywords reproduced into the answer (`schemaEchoKeys`) |
+
+A tie is decided by position — the **last** fragment first, because a model normally drafts
+before it answers — and is reported as `ambiguous-candidates` instead of being hidden.
+`onMultiple` changes the policy to `'first'`, `'last'`, or `'throw'`. Without a Schema the
+ranking has no information to work with, so it collapses to the position rule; say so in your
+own logs if that matters to you.
+
+Records sitting side by side under an `array` Schema — `{"name": "Noah"} {"name": "Ada"}`, or the
+same records without any braces — are read as one document holding two items
+(`sibling-objects-merged`). The structure was declared, so that is not a guess either.
+
+### Auditing the repair: valid is not correct
+
+A value can satisfy the Schema and still say nothing: `"name": ""`, a placeholder phone number,
+the first enum entry picked by default. `jsonRepairResult()` returns what it noticed along with
+the value:
+
+```typescript
+import { jsonRepairResult, renderValidatorErrors } from '@isdk/json-repair'
+
+const { value, errors, flags, candidates, discarded } = await jsonRepairResult(
+  reply,
+  schema
+)
+
+flags
+// ['markdown-fence', 'prose-prefix', 'empty-required']
+errors
+// [{ path: ['email'], message: 'missing required property' }]
+
+renderValidatorErrors(errors, 6)
+// - email: missing required property
+```
+
+`errors` is what a retry prompt needs, and `renderValidatorErrors` keeps it to the few lines a
+small model actually follows. The order that pays is repair first, retry second: deterministic
+repair costs nothing and removes most failures, so feedback is only spent on what is left —
+feedback alone cannot break a formatting habit that code breaks for free.
+
+> The failure mix this section is built around is measured in an unreviewed preprint,
+> [doi:10.21203/rs.3.rs-11641294/v1](https://doi.org/10.21203/rs.3.rs-11641294/v1), which
+> evaluates the layers separately on models from 360M to 1.5B parameters: deterministic repair and
+> Schema coercion lifted schema validity from 16.7% to 67.8% with no extra model call, validator
+> feedback alone reached 21.1%, and 45.6% of the accepted outputs still contained a wrong field.
+
 ## 🧭 How Property Boundaries Are Detected
 
 While repairing a value, the parser must decide at every position whether an upcoming
@@ -182,6 +264,21 @@ A declared `type: 'string'` is honoured in the other direction too: `12` becomes
 because the text comes from the document rather than the parsed number, a leading zero
 survives (`{ id: 01234 }` → `"01234"`). `null` and structures are never stringified.
 
+### How Escapes Are Read
+
+Escapes are decoded, not guessed:
+
+| The document writes                                           | The value contains                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `"a\nb"`, `"\t"`, `"\/"`                                      | the control character, `/` — exactly what `JSON.parse` yields            |
+| `"café"`, `"\ud83d\ude00"`                                    | `é`, `😀`; an unpaired surrogate stays where `JSON.parse` puts it        |
+| `"\xa0"` (the JSON5-style hex escape)                         | the character U+00A0                                                     |
+| `"\$10"`, `"a\qb"` (an escape of a character that needs none) | `$10`, `aqb`                                                             |
+| `note: first line\nsecond` (a captured, unquoted value)       | the text as written, backslash included — greedy capture does not decode |
+
+Decoding stops at decoding. An NBSP, a zero-width space or a smart quote that the document
+wrote stays in the value: rewriting those would change the model's content, not its syntax.
+
 ## ⚠️ Known Limitations & Disambiguation
 
 - **The "Parity Rule"**: When a string is wrapped in quotes and contains internal quotes, we count the internal ones.
@@ -192,7 +289,9 @@ survives (`{ id: 01234 }` → `"01234"`). `null` and structures are never string
   `{ "note": see "foo bar": baz here, "b": 2 }` without a schema is therefore read as `{ note: 'see', 'foo bar': 'baz here', b: 2 }`. Declaring that level's `properties` makes greedy capture stop only at real keys and restores `{ note: 'see "foo bar": baz here', b: 2 }` (see [Thinking about the heuristic](#thinking-about-the-heuristic)).
 - **Unquoted multi-word keys need a declaration.** `{ Capital: Berlin, Official language: Italian }` becomes two properties because the Schema declares `Official language`. A spaced key that is _not_ declared is not a key: `{ Capital: Berlin, Official Lang: Italian }` keeps the whole text in `Capital` under the default `'aggressive'` strategy, and splits at the space (`{ Capital: 'Berlin, Official', Lang: 'Italian' }`) under `'conservative'`.
 - **Prose that repeats a declared key is cut there.** Declared keys are breakpoints, so `{ summary: the Official language: Italian is wrong, Official language: Italian }` reads `summary = 'the'`. If a value may legitimately repeat a declared key, have the model quote its keys or pick a less colliding property name.
-- **Markdown Blocks**: This library focuses on the JSON content. Please strip `json ...` markers before passing the string if your LLM includes them.
+- **A backslash that was meant as a path separator cannot be recovered.** `{ "path": "C:\new\test" }` really does contain the escapes `\n` and `\t`, so the value is `C:`, a newline, `ew`, a tab and `est`. Only `"C:\\new\\test"` is a Windows path, and no repairer can tell the two apart, so we do not guess.
+- **Trailing prose after a record that has no braces is kept**: `Here you go:\nname: Ada\nHope this helps!` yields `name = 'Ada\nHope this helps!'`. A brace-less value can only be cut where the Schema names the next key — a `city:` after it would cut, a sentence after it cannot be known to be prose.
+- **Fences and prose are located, not rewritten**: the wrapper text around the JSON is dropped and listed in `RepairResult.discarded`. Pass `locate: false` to get the old contract back — the whole string treated as one JSON document.
 
 ## ⚙️ Repair Options
 
@@ -204,6 +303,10 @@ survives (`{ id: 01234 }` → `"01234"`). `null` and structures are never string
 | `keyMatching`           | `false`        | Resolves incoming keys to the names the Schema declares. `true` ignores case and separators, so `user_name`, `userName` and `USER NAME` all match `userName`; a function `(key, properties) => string \| undefined` decides itself (`undefined` keeps the key as it is). A match renames the key in the output, which also re-enables coercion for that subtree. With `true` it also decides where greedy capture stops: `user_name:` ends a value when the Schema declares `userName`. |
 | `additionalProperties`  | `'keep'`       | `'remove'` drops keys the Schema does not declare. Applied only at levels that do declare `properties` — a free-form level has no “extra” keys and is left untouched. Independent of the JSON Schema keyword `additionalProperties: false`, which is honoured on its own.                                                                                                                                                                                                               |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'` ends greedy capture at any key-shaped token instead of only at declared Schema keys: less risk of one broken value swallowing the rest of the document, at the cost of cutting values short.                                                                                                                                                                                                                                                                           |
+| `locate`                | `true`         | Whether to look for the JSON inside the text first (fences, prose, several fragments). `false` treats the whole string as one JSON document - the behaviour up to 0.1.x. Input that already parses is never relocated either way.                                                                                                                                                                                                                                                       |
+| `onMultiple`            | `'best'`       | How to choose when the text holds more than one fragment: `'best'` ranks them by how well they fit the Schema and takes the winner (ties go to the last fragment, reported as `ambiguous-candidates`); `'last'` / `'first'` ignore the ranking; `'throw'` rejects the input and lists the fragments with their scores.                                                                                                                                                                  |
+| `onDiscard`             | `'report'`     | `'throw'` refuses a repair that had to drop prose or a losing fragment; `'ignore'` drops them without listing them in `RepairResult.discarded`.                                                                                                                                                                                                                                                                                                                                         |
+| `wrapArrays`            | `true`         | Whether a record the Schema expects inside a list is read as an item: `{ name: Ada }` under an array Schema becomes `[{ name: 'Ada' }]`, and sibling records written side by side become the items. `false` keeps what the document wrote, at the cost of the record's keys no longer being resolved against `items` (no coercion, values can run together).                                                                                                                            |
 
 ```typescript
 const schema = {

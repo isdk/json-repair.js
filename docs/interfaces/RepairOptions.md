@@ -6,7 +6,7 @@
 
 # Interface: RepairOptions
 
-Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L4)
+Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L4)
 
 Options for the JSON repair process.
 
@@ -16,7 +16,7 @@ Options for the JSON repair process.
 
 > `optional` **additionalProperties?**: `"keep"` \| `"remove"`
 
-Defined in: [types.ts:70](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L70)
+Defined in: [types.ts:70](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L70)
 
 Defines how to handle properties not defined in the Schema.
 
@@ -33,7 +33,7 @@ which is respected on its own when validating incoming keys.
 
 > `optional` **coerceTypes?**: `boolean`
 
-Defined in: [types.ts:58](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L58)
+Defined in: [types.ts:58](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L58)
 
 Whether to coerce values to the type the Schema declares. Enabled by default.
 
@@ -56,7 +56,7 @@ parsed to, so a leading zero survives: `{ id: 01234 }` becomes `"01234"`.
 
 > `optional` **keyMatching?**: `boolean` \| ((`key`, `properties`) => `string` \| `undefined`)
 
-Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L21)
+Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L21)
 
 Fuzzy matching of property keys against the Schema's declared `properties`.
 
@@ -75,11 +75,66 @@ When you reuse a `SchemaWalker`, pass this option to `SchemaWalker.create()`.
 
 ***
 
+### locate?
+
+> `optional` **locate?**: `boolean`
+
+Defined in: [types.ts:96](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L96)
+
+Whether to look for the JSON inside the input text first.
+
+LLM output is text, not a document: the JSON often sits inside a Markdown fence and
+between sentences. With `true` (the default) the input is scanned for
+quote-aware, escape-aware, bracket-balanced JSON regions and the best one is repaired;
+prose and fences around it are dropped and reported. With `false` the whole string is
+parsed as if it were already a JSON document (the behaviour up to 0.1.x).
+
+Input that already parses as JSON is never touched either way.
+
+***
+
+### onDiscard?
+
+> `optional` **onDiscard?**: `"throw"` \| `"report"` \| `"ignore"`
+
+Defined in: [types.ts:123](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L123)
+
+What to do with text the repair dropped on the floor (prose, fences, losing fragments).
+
+- `'report'` (default): drop it, but list it in `RepairResult.discarded`.
+- `'throw'`: refuse the input - a caller that cannot afford to lose content should not
+  accept a repair that discards any.
+- `'ignore'`: drop it silently.
+
+***
+
+### onMultiple?
+
+> `optional` **onMultiple?**: `"best"` \| `"last"` \| `"first"` \| `"throw"`
+
+Defined in: [types.ts:113](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L113)
+
+How to choose when the input contains more than one JSON fragment.
+
+- `'best'` (default): rank the fragments by how well they fit the Schema - fewer
+  validation errors, more `required` fields carrying real values, more declared fields,
+  fewer undeclared keys - and take the winner. A tie is decided by position, last first,
+  because a model usually drafts before it answers; the tie is then reported as
+  `ambiguous-candidates` rather than hidden.
+- `'last'` / `'first'`: take the position regardless of how well the fragment fits. The
+  Schema errors of the chosen fragment are still reported.
+- `'throw'`: reject the input outright and list the candidates with their scores.
+
+Without a Schema the ranking has no information to work with, so it collapses to the
+position rule (the last fragment).
+
+***
+
 ### stringCaptureStrategy?
 
 > `optional` **stringCaptureStrategy?**: `"conservative"` \| `"aggressive"`
 
-Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/bd999430e5a6ec831a040451c76463ff7791a09a/src/types.ts#L40)
+Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L40)
 
 Strategy for greedy string capture when the strict JSON path failed for a value.
 
@@ -94,3 +149,21 @@ when the document left it unquoted (`{ Capital: Berlin, Official language: Itali
 because it can only be recognised from the declaration.
 Neither strategy affects values that were parsed by the strict JSON path; the
 boundary rules described in the README apply to those unchanged.
+
+***
+
+### wrapArrays?
+
+> `optional` **wrapArrays?**: `boolean`
+
+Defined in: [types.ts:83](https://github.com/isdk/json-repair.js/blob/8537b5b91d46e186c1eec523b332697e13eefcdf/src/types.ts#L83)
+
+Whether a record the Schema expects inside a list is read as one item: a single object
+under a root `array` becomes `[object]`, and sibling records written side by side
+(`{...} {...}`, or the same without braces) become the items of that list.
+
+Enabled by default - the structure was declared by the Schema, so it is not a guess.
+Set it to `false` to keep the value exactly as the document wrote it and let the
+reported `errors` say what is missing. The cost: the record is no longer looked up
+against `items`, so its own keys lose their Schema guide - coercion stops applying and
+a value can run into the next key. That is why the default is `true`.

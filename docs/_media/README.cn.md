@@ -33,6 +33,7 @@ LLM 生成的 JSON 经常包含语法错误或语义噪声。常见问题包括�
   - **布尔值变体**：识别 `yes/no`、`on/off`、`1/0`、`确定/取消`、`是/否` 为布尔值。
   - **声明为 string 的值保持文本**：`{ Population: 12 }` 在 `{ type: 'string' }` 下得到 `"12"`；数字取自文档原文，所以 `{ id: 01234 }` 得到 `"01234"`。
 - **隐式结构支持**：自动修复对象或数组中缺失的花括号。
+- **转义保真的字符串**：严格解析路径上的字符串，解码结果与 `JSON.parse` 完全一致（`\n`、`\t`、`\/`、`\uXXXX`、代理对）；JSON5 风格的 `\xNN` 解码为它所指的字元；对不需要转义的字元做的多余转义会被拆包（`"\$10"` → `"$10"`）。
 - **稳当的属性边界**：带引号的键名可以含空格与标点（`"Official language": "Italian"`）；Schema 声明过的多词键名，即使文档里没加引号也能被识别；能完整解析的值不会被重新切分，因此合法 JSON 的产物与 `JSON.parse` 完全一致。
 - **模糊键名匹配**：`user_name`、`userName`、`USER NAME` 都会归位到 Schema 声明的属性名，输出里用的就是声明的名字。
 - **原型安全的输出**：`__proto__`、`constructor` 这类键名存为自身的普通属性，与 `JSON.parse` 的处理一致。
@@ -118,6 +119,78 @@ for (const item of brokenItems) {
 }
 ```
 
+## 🧭 先定位 JSON 从哪里开始
+
+模型的回复是文本，不是文档：JSON 外面套着围栏，前后还裹着句子。`jsonRepair` 先定位 JSON，
+再修它：
+
+````typescript
+await jsonRepair('```json\n{ name: Ada }\n```', schema)
+// { name: 'Ada' }            flags: ['markdown-fence']
+
+await jsonRepair('```json\n{ name: Ada }\n```\nHope this helps!', schema)
+// { name: 'Ada' }            flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+
+await jsonRepair('Here you go:\nname: Ada', schema)
+// { name: 'Ada' }            flags: ['prose-prefix', 'implicit-structure']
+````
+
+- 定位扫描感知引号与括号配平，所以 `{ "code": "```json\n{}\n```" }` 的内容完好无损——
+  而一个剥离围栏的正则会把 `{}` 交给你。
+- 已经能解析的输入永远不会被重新定位，这正是「合法 JSON 与 `JSON.parse` 结果完全一致」的前提。
+- 被丢掉的内容都会列在 `discarded` 里；`onDiscard: 'throw'` 会让任何有丢弃的修复直接失败，
+  供丢不起内容的调用方使用。
+
+### 多个 JSON 片段
+
+回复里常常有好几个 JSON 片段：草稿加最终答案、诱饵，或者 schema 期待数组时并排放着的若干条记录。
+选哪一个由 schema 决定，所以这是度量而不是猜测。片段按下列顺序比较：
+
+| 先比                        | 再比                                                    |
+| --------------------------- | ------------------------------------------------------- |
+| schema 违规更少（`errors`） | `required` 字段里带真实值的更多（`""` 等于没有）        |
+| 声明字段里带真实值的更多    | 答案里复刻的 JSON Schema 关键字更少（`schemaEchoKeys`） |
+
+打平时按位置裁决——**最后**一个优先，因为模型通常先推理再作答——并且以
+`ambiguous-candidates` 上报，而不是悄悄替你做决定。`onMultiple` 可以改成 `'first'`、`'last'`
+或 `'throw'`。没有 schema 时排序没有信息可用，于是退化为位置规则；如果这点对你的日志很重要，
+请自己标注。
+
+在 `array` schema 下并排摆放的记录（`{"name": "Noah"} {"name": "Ada"}`，或者连花括号都没有的
+同样记录）会被读成「一个文档、两个元素」（`sibling-objects-merged`）——结构是声明过的，
+这同样不是猜测。
+
+### 审查修复结果：合法不等于正确
+
+一个值可以完全满足 schema 却什么也没说：`"name": ""`、占位的电话号码、默认选中的第一个枚举项。
+所以 `jsonRepairResult()` 在返回值之外，还把注意到的事情一起交给你：
+
+```typescript
+import { jsonRepairResult, renderValidatorErrors } from '@isdk/json-repair'
+
+const { value, errors, flags, candidates, discarded } = await jsonRepairResult(
+  reply,
+  schema
+)
+
+flags
+// ['markdown-fence', 'prose-prefix', 'empty-required']
+errors
+// [{ path: ['email'], message: 'missing required property' }]
+
+renderValidatorErrors(errors, 6)
+// - email: missing required property
+```
+
+`errors` 正是重试提示词需要的东西，`renderValidatorErrors` 把它压到小模型还跟得上的几行。
+划算的顺序是先修复、后重试：确定性修复不花钱，且能消掉大部分失败，反馈只花在剩下的问题上——
+反馈打破不了一个格式习惯，而代码可以免费打破它。
+
+> 本节围绕的失败分布来自一篇未评审的预印本
+> [doi:10.21203/rs.3.rs-11641294/v1](https://doi.org/10.21203/rs.3.rs-11641294/v1)：
+> 它在 360M–1.5B 参数的模型上分层评估——确定性修复 + schema 强制把 schema 合法率从 16.7%
+> 提到 67.8%（零额外调用），只用校验反馈只有 21.1%，而通过校验的输出里仍有 45.6% 至少有一个字段是错的。
+
 ## 🧭 属性边界是如何判定的
 
 在修复一个值的过程中，解析器必须在每个位置上判断接下来的 `"foo":` 是**下一个属性**的起点，还是**当前值**的一部分。它分为两种模式：
@@ -150,6 +223,20 @@ for (const item of brokenItems) {
 
 反方向同样成立：Schema 声明 `type: 'string'` 时 `12` 会被转成 `"12"`；并且文本取自文档原文而非解析后的数字，所以前导零不会丢失（`{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。
 
+### 转义是如何读取的
+
+转义是解码，不是猜测：
+
+| 文档里写的                                       | 值里的内容                                            |
+| ------------------------------------------------ | ----------------------------------------------------- |
+| `"a\nb"`、`"\t"`、`"\/"`                         | 控制字元、`/` —— 与 `JSON.parse` 的结果完全一致       |
+| `"café"`、`"\ud83d\ude00"`                       | `é`、`😀`；落单的代理项也留在 `JSON.parse` 会在的位置 |
+| `"\xa0"`（JSON5 风格的十六进制转义）             | 字元 U+00A0                                           |
+| `"\$10"`、`"a\qb"`（给不需要转义的字元加了转义） | `$10`、`aqb`                                          |
+| `note: first line\nsecond`（被捕获的无引号值）   | 按原文保留，反斜杠也在 —— 贪婪捕获不做解码            |
+
+解码到此为止。文档里写下的 NBSP、零宽空格、弯引号都原样留在值里：改写它们是在改动模型的内容，而不是在修复它的语法。
+
 ## ⚠️ 注意事项与歧义说明
 
 - **“奇偶判定法”逻辑**：当字符串被引号包裹且内部包含引号时，我们会计算内部引号的数量。
@@ -161,7 +248,9 @@ for (const item of brokenItems) {
   声明该层级的 `properties` 后，贪婪捕获只在真正的键名处断开，才能还原成 `{ note: 'see "foo bar": baz here', b: 2 }`（参见[如何理解这套启发式](#如何理解这套启发式)）。
 - **未加引号的多词键名必须有声明。** `{ Capital: Berlin, Official language: Italian }` 能拆成两个属性，是因为 Schema 声明了 `Official language`。若文档里的带空格键名 _没有_ 声明，它就不是键：`{ Capital: Berlin, Official Lang: Italian }` 在默认的 `'aggressive'` 策略下会把整段都留在 `Capital` 里；改用 `'conservative'` 则会在空格处断开（`{ Capital: 'Berlin, Official', Lang: 'Italian' }`）。
 - **值里重复出现已声明的键名时会被截断。** 声明过的键就是断点，所以 `{ summary: the Official language: Italian is wrong, Official language: Italian }` 会读成 `summary = 'the'`。如果值确实可能重复某个已声明的键名，就让模型给键加引号，或者换一个不会碰撞的属性名。
-- **Markdown 代码块**：本库专注于 JSON 内容修复。如果 LLM 的输出包含 `json ...` 标记，请在传入前自行剥离。
+- **当作路径分隔符的反斜杠无法被恢复。** `{ "path": "C:\new\test" }` 里确实就是 `\n` 和 `\t` 两个转义，所以值是 `C:`、换行、`ew`、制表符、`est` —— 文档写的是什么就是什么；只有 `"C:\\new\\test"` 才是 Windows 路径。没有任何修复器能区分两者，我们也不猜。
+- **没有花括号的记录，其后的散文会被保留**：`Here you go:\nname: Ada\nHope this helps!` 会得到 `name = 'Ada\nHope this helps!'`。没有花括号的值只能在 schema 点名下一个键的地方切断——后面跟 `city:` 能切，后面是一句话则无从判断它是散文。
+- **围栏与散文是被定位、被丢弃的**：JSON 外面的包裹文本会被丢掉，并列入 `RepairResult.discarded`。传 `locate: false` 可恢复旧的契约——把整个字符串当成一个 JSON 文档。
 
 ## ⚙️ 修复选项
 
@@ -173,6 +262,10 @@ for (const item of brokenItems) {
 | `keyMatching`           | `false`        | 把输入键名解析成 Schema 声明的属性名。`true` 忽略大小写和分隔符，`user_name`、`userName`、`USER NAME` 均匹配 `userName`；也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。开启 `true` 时它同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
 | `additionalProperties`  | `'keep'`       | `'remove'` 丢弃 Schema 未声明的键，且只在确实声明了 `properties` 的层级生效 —— 自由结构没有“多余键”的概念，保持原样。它与 JSON Schema 关键字 `additionalProperties: false` 互不影响，后者单独生效。                                                                                                                                                                                        |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'`：贪婪捕获在任意“键形状 + `:`”处结束，而不再只在 Schema 声明的键名处结束。代价是值更容易被截断，好处是一个破碎的值不会吞掉后面的一大片内容。                                                                                                                                                                                                                               |
+| `locate`                | `true`         | 是否先在文本里定位 JSON（围栏、散文、多个片段）。`false` 则把整个字符串当成一个 JSON 文档——即 0.1.x 之前的行为。两种情况下，本来就能解析的输入都不会被重新定位。                                                                                                                                                                                                                           |
+| `onMultiple`            | `'best'`       | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。                                                                                                                                                                             |
+| `onDiscard`             | `'report'`     | `'throw'`：只要修复过程中丢弃了散文或落选片段就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。                                                                                                                                                                                                                                                                          |
+| `wrapArrays`            | `true`         | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。                                                                                                                                             |
 
 ```typescript
 const schema = {

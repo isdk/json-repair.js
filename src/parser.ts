@@ -27,6 +27,20 @@ export class RepairParser {
   }
 
   /**
+   * Where the last {@link parse} call stopped, as an offset into the trimmed string the
+   * parser worked on. Whatever follows it is not part of the document - the text a caller
+   * needs when it wants to know what a repair left behind.
+   */
+  get consumed(): number {
+    return this.pos
+  }
+
+  /** The text after the parsed document, as the parser saw it (see {@link consumed}). */
+  get remainder(): string {
+    return this.input.slice(this.pos)
+  }
+
+  /**
    * Parses the input string and returns the repaired JavaScript object.
    *
    * @param input - The potentially broken JSON string.
@@ -53,15 +67,27 @@ export class RepairParser {
     const currentSchema = this.walker.getSchemaForPath(this.pathStack)
 
     // 1. Structured types (supports implicit objects)
+    if (char === '[') {
+      return this.consumeArray()
+    }
+    // The Schema declares a list and the document gives records side by side, with or
+    // without their braces: `name: Noah, age: 30\nname: Ada, age: 25`. The structure is
+    // declared, so reading the siblings as items is not a guess. This is checked before the
+    // object branch so a brace-led record still becomes an item; `wrapArrays: false` opts out
+    // of turning one record into a list.
+    if (
+      this.options.wrapArrays !== false &&
+      RepairParser.declaresArray(currentSchema) &&
+      (char === '{' || this.isLookingAtKey([...this.pathStack, 0]))
+    ) {
+      return this.consumeArray(true)
+    }
     if (
       char === '{' ||
       (RepairParser.declaresObject(currentSchema) &&
         this.isLookingAtKey(this.pathStack))
     ) {
       return this.consumeObject()
-    }
-    if (char === '[') {
-      return this.consumeArray()
     }
 
     const startPos = this.pos
@@ -249,15 +275,39 @@ export class RepairParser {
   }
 
   /**
-   * Parses a JSON array.
+   * Whether the Schema describes an array at the current path.
+   *
+   * `items` alone counts: `SchemaWalker` navigates children on `type === 'array' || items`,
+   * so an implicit list has to be recognised under the same rule.
    */
-  private consumeArray(): any[] {
+  private static declaresArray(schema: any): boolean {
+    if (!schema) return false
+    if (Array.isArray(schema.type)) return schema.type.includes('array')
+    return schema.type === 'array' || !!schema.items
+  }
+
+  /**
+   * Parses a JSON array.
+   *
+   * @param implicit - True when the document has no opening bracket and the list is implied
+   * by the Schema: successive records are read as items until the input runs out.
+   */
+  private consumeArray(implicit = false): any[] {
     const arr: any[] = []
-    this.consumeChar('[')
+    if (!implicit) this.consumeChar('[')
     this.skipWhitespace()
 
     let index = 0
-    while (this.pos < this.input.length && this.peek() !== ']') {
+    while (this.pos < this.input.length) {
+      // A closing bracket does not end the list when the Schema expects records and the
+      // document keeps writing them: `[{"first": "Noah"}] {"first": "Ada"}` is one list of
+      // two items, which is how the "array of objects" shape usually breaks.
+      if (this.peek() === ']') {
+        this.consumeChar(']')
+        this.skipWhitespace()
+        if (!this.startsAnotherRecord()) break
+        continue
+      }
       if (this.peek() === '}') break
       const lastPos = this.pos
       this.pathStack.push(index)
@@ -277,8 +327,27 @@ export class RepairParser {
       }
       if (this.pos === lastPos) break
     }
-    if (this.peek() === ']') this.consumeChar(']')
     return arr
+  }
+
+  /**
+   * Whether the Schema expects records as items and the text right here begins one. Used to
+   * decide whether a list continues after its bracket closed.
+   *
+   * Deliberately narrow: a bare key continues the list only when the items Schema declares
+   * it, so the next property of the enclosing object (`[{...}] "title": "x"`) is not
+   * mistaken for another item.
+   */
+  private startsAnotherRecord(): boolean {
+    const itemsPath: JSONPath = [...this.pathStack, 0]
+    const itemsSchema = this.walker.getSchemaForPath(itemsPath)
+    if (!itemsSchema) return false
+    if (itemsSchema.type !== 'object' && !itemsSchema.properties) return false
+    if (this.peek() === '{') return true
+    const declared = this.matchDeclaredKey(this.pos, itemsPath)
+    if (declared) return true
+    const key = this.matchKey(this.pos)
+    return key !== null && this.walker.matchProperty(itemsPath, key) !== null
   }
 
   /**
@@ -300,6 +369,9 @@ export class RepairParser {
     this.skipWhitespace()
     if (this.pos >= this.input.length) return null
     if (this.peek() === '"' || this.peek() === "'") return this.consumeString()
+    // A bare token may not begin with a structural character: `[{...}] {...}` inside an
+    // implicit object is a record, not a key called `{`.
+    if (this.peek() === '{' || this.peek() === '[') return null
 
     const declared = this.matchDeclaredKey(this.pos, path)
     if (declared) {

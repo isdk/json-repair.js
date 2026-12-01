@@ -13,12 +13,28 @@ A schema-guided JSON repair library specifically designed for LLM-generated outp
 
 ## Interfaces
 
+- [CandidateScore](interfaces/CandidateScore.md)
+- [JsonCandidate](interfaces/JsonCandidate.md)
+- [LocatedJson](interfaces/LocatedJson.md)
 - [RepairOptions](interfaces/RepairOptions.md)
+- [RepairResult](interfaces/RepairResult.md)
+- [ValidationError](interfaces/ValidationError.md)
 
 ## Type Aliases
 
 - [JSONPath](type-aliases/JSONPath.md)
+- [RepairFlag](type-aliases/RepairFlag.md)
 
 ## Functions
 
+- [compareScores](functions/compareScores.md)
+- [discardedText](functions/discardedText.md)
+- [expectsArrayRoot](functions/expectsArrayRoot.md)
+- [findImplicitRecordRegion](functions/findImplicitRecordRegion.md)
 - [jsonRepair](functions/jsonRepair.md)
+- [jsonRepairResult](functions/jsonRepairResult.md)
+- [locateJsonCandidates](functions/locateJsonCandidates.md)
+- [looksLikeSchemaEcho](functions/looksLikeSchemaEcho.md)
+- [renderValidatorErrors](functions/renderValidatorErrors.md)
+- [scoreCandidate](functions/scoreCandidate.md)
+- [validateValue](functions/validateValue.md)
