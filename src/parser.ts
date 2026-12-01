@@ -14,6 +14,25 @@ import type {
 } from './types.js'
 
 /**
+ * How many characters the boundary probe reads for one property name.
+ *
+ * While a value is being captured the parser asks at every position whether a property name
+ * follows. Reading a name means reading it whole, so an unbounded scan reads to the end of the
+ * run at every position - which makes a long value quadratic, and a CJK answer (nothing but
+ * punctuation ends a run of Chinese text) is exactly where that costs. A property name longer
+ * than this is not a key the model meant to write; it is content, and it stays in the value.
+ */
+const KEY_PROBE_MAX = 512
+
+/**
+ * A property name and its colon: `"Official language":`, `'a, b':`, `userName:`. The three
+ * quantifiers are capped by {@link KEY_PROBE_MAX} for the reason given there.
+ */
+const KEY_PATTERN = new RegExp(
+  String.raw`^\s*(?:"((?:\\.|[^"\\]){0,${KEY_PROBE_MAX}})"|'((?:\\.|[^'\\]){0,${KEY_PROBE_MAX}})'|([^\s"',:{}\[\]]{1,${KEY_PROBE_MAX}}))\s*:`
+)
+
+/**
  * A state-machine based parser that repairs and extracts structured data from broken JSON strings.
  * It uses a JSON Schema to guide the parsing process, especially for handling ambiguous or missing syntax.
  */
@@ -889,10 +908,12 @@ export class RepairParser {
    * whitespace/commas/colons (`"Official language":`), and returns the decoded key.
    */
   private matchKey(startPos: number = this.pos): string | null {
+    // A name glued to a longer word is not a name: without this guard a token longer than
+    // KEY_PROBE_MAX would be read as a key from its last KEY_PROBE_MAX characters.
+    if (startPos > 0 && RepairParser.WORD_CHAR.test(this.input[startPos - 1]))
+      return null
     const remaining = this.input.slice(startPos)
-    const match = remaining.match(
-      /^\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s"',:{}\[\]]+))\s*:/
-    )
+    const match = remaining.match(KEY_PATTERN)
     if (!match) return null
     const quoted = match[1] !== undefined || match[2] !== undefined
     let key = match[1] ?? match[2] ?? match[3]
@@ -907,8 +928,9 @@ export class RepairParser {
    * records joined into one document are read by the same parser. Off with
    * {@link RepairOptions.dangling}.
    */
-  private static readonly DANGLING_TAIL =
-    /^\s*("(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|[^\s"',:{}\[\]]+)\s*[}\]]*\s*(?:\{|\[|$)/
+  private static readonly DANGLING_TAIL = new RegExp(
+    String.raw`^\s*("(?:\\.|[^"\\]){0,${KEY_PROBE_MAX}}"?|'(?:\\.|[^'\\]){0,${KEY_PROBE_MAX}}'?|[^\s"',:{}\[\]]{1,${KEY_PROBE_MAX}})\s*[}\]]*\s*(?:\{|\[|$)`
+  )
 
   private danglingTail(
     startPos: number = this.pos
