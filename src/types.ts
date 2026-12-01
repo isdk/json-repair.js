@@ -70,6 +70,29 @@ export interface RepairOptions {
   additionalProperties?: 'keep' | 'remove'
 
   /**
+   * Which bare tokens (tokens with no quotes around them) are read as a literal of another
+   * language.
+   *
+   * `ok: True` means `true`, not the word `True`: the token carries no quotes, so it is not a
+   * string in any JSON dialect either - reading it as a literal is reading the model, while
+   * turning it into `'True'` invents a value.
+   *
+   * - `'python'` - `True` -> `true`, `False` -> `false`, `None` -> `null`.
+   * - `'js'`     - `undefined` -> `null`. `NaN` is left as the text it spells: no JSON number
+   *   can carry it, so the reported errors point at the field instead of the parser inventing
+   *   a value that cannot be serialised.
+   * - `true`     - both dialects, which is the default. `false` or `[]` - neither: the token
+   *   becomes the string it spells, as in earlier versions.
+   *
+   * A model trained on JavaScript does not write `None` and a Python-trained one rarely writes
+   * `undefined`, so the list is how you say which of them can occur. It never applies to a
+   * quoted `"True"` (always a string), never to a key, and never to a path whose Schema names
+   * a type - there {@link coerceTypes} decides, and it already reads `True` as `true`.
+   * Emits `non-json-literal`.
+   */
+  literals?: boolean | LiteralDialect[]
+
+  /**
    * Whether a key or separator the output was cut off at is dropped or kept.
    *
    * `{"a": 1, "b`: `true` (default) gives `{ a: 1 }`; `false` gives `{ a: '1, "b' }`, which
@@ -155,6 +178,9 @@ export type JSONPath = (string | number)[]
  *   schema-valid and information-free), `schema-echo-detected` (the model reproduced the
  *   Schema instead of filling it in)
  */
+/** A language whose bare-token literals a model may write. See {@link RepairOptions.literals}. */
+export type LiteralDialect = 'js' | 'python'
+
 export type RepairFlag =
   | 'markdown-fence'
   | 'prose-prefix'
@@ -167,6 +193,8 @@ export type RepairFlag =
   | 'ambiguous-candidates'
   | 'empty-required'
   | 'schema-echo-detected'
+  /** A bare token was read as a literal of another language (see `literals`). */
+  | 'non-json-literal'
   /** A key the output never finished was dropped; its text is in `discarded`. */
   | 'dangling-dropped'
   /** The parser stopped before the end of the region it was given. */

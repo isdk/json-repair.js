@@ -1,4 +1,5 @@
 import { SchemaWalker } from './walker/index.js'
+import { LITERAL_DIALECTS, selection } from './options.js'
 import type { RepairFlag, RepairOptions, JSONPath } from './types.js'
 
 /**
@@ -121,12 +122,57 @@ export class RepairParser {
     this.pos = startPos
     const rawValue = this.consumeGreedyString()
 
+    // A Schema that says what kind of value belongs here is the authority on it, and
+    // coercion applies that. Only where the Schema is silent does the token's own dialect get
+    // read: `note: None` under `type: 'string'` stays the word, because the Schema said string.
+    const literal = RepairParser.guidesScalar(currentSchema)
+      ? undefined
+      : this.dialectLiteral(rawValue)
+    if (literal) {
+      this.readFlags.add('non-json-literal')
+      return literal.value
+    }
+
     if (this.options.coerceTypes && currentSchema) {
       return this.coerceValue(rawValue, currentSchema)
     }
 
     return rawValue
   }
+
+  /** Whether the Schema says what kind of value belongs at this path. */
+  private static guidesScalar(schema: any): boolean {
+    if (!schema) return false
+    return (
+      schema.type !== undefined ||
+      schema.enum !== undefined ||
+      schema.const !== undefined
+    )
+  }
+
+  /**
+   * The literal a bare token stands for in one of the dialects `RepairOptions.literals`
+   * allows, or `undefined` when the token is ordinary text. Exact match only: `None-ish` and
+   * `True story` are text, and a token that carries any of it cannot be a literal.
+   */
+  private dialectLiteral(raw: string): { value: any } | undefined {
+    const dialects = selection(this.options.literals, LITERAL_DIALECTS)
+    if (dialects.includes('python') && RepairParser.PYTHON_LITERALS.has(raw))
+      return { value: RepairParser.PYTHON_LITERALS.get(raw) }
+    if (dialects.includes('js') && RepairParser.JS_LITERALS.has(raw))
+      return { value: RepairParser.JS_LITERALS.get(raw) }
+    return undefined
+  }
+
+  private static readonly PYTHON_LITERALS = new Map<string, any>([
+    ['True', true],
+    ['False', false],
+    ['None', null],
+  ])
+
+  private static readonly JS_LITERALS = new Map<string, any>([
+    ['undefined', null],
+  ])
 
   /**
    * Attempts a strict JSON scalar parse (string / number / boolean / null) at the current

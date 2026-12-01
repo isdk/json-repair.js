@@ -8,7 +8,7 @@
 
 > **JSONPath** = (`string` \| `number`)[]
 
-Defined in: [types.ts:142](https://github.com/isdk/json-repair.js/blob/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3/src/types.ts#L142)
+Defined in: [types.ts:165](https://github.com/isdk/json-repair.js/blob/854d8cd201adc0d8dd6b63cd53d11734d020d2ae/src/types.ts#L165)
 
 Represents the current path in a JSON structure.
 A list of strings (keys) and numbers (indices).

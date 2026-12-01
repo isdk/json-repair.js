@@ -23,6 +23,7 @@ A schema-guided JSON repair library specifically designed for LLM-generated outp
 ## Type Aliases
 
 - [JSONPath](type-aliases/JSONPath.md)
+- [LiteralDialect](type-aliases/LiteralDialect.md)
 - [RepairFlag](type-aliases/RepairFlag.md)
 
 ## Functions

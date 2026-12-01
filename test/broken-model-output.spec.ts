@@ -39,9 +39,8 @@ describe('broken model output', () => {
 })
 
 describe('open gaps in the same corpus', () => {
-  // A bare token is a string here (`ok: 'True'`), because turning a word into a literal is a
-  // guess the parser does not make without the Schema asking for a boolean.
-  it.fails('reads the literals a Python model writes', async () => {
+  // Closed by `literals` (on by default, and outranked by a Schema that names a type).
+  it('reads the literals a Python model writes', async () => {
     expect(await jsonRepair('{ ok: True, miss: None, done: False }')).toEqual({
       ok: true,
       miss: null,
@@ -49,10 +48,14 @@ describe('open gaps in the same corpus', () => {
     })
   })
 
-  it.fails('reads the literals a JavaScript model writes', async () => {
-    const repaired = await jsonRepair('{ miss: undefined, ratio: NaN }')
-    expect(repaired.miss).toBe(null)
-    expect(repaired.ratio).toBeNaN()
+  // `undefined` -> `null` is closed by `literals`. `NaN` stays the text it spells on
+  // purpose: no JSON number can carry it, so the reported errors point at the field instead
+  // of the parser inventing a value the caller cannot serialise.
+  it('reads the literals a JavaScript model writes', async () => {
+    expect(await jsonRepair('{ miss: undefined, ratio: NaN }')).toEqual({
+      miss: null,
+      ratio: 'NaN',
+    })
   })
 
   it.fails('skips the comments a model adds', async () => {
