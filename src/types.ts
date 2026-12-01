@@ -70,6 +70,26 @@ export interface RepairOptions {
   additionalProperties?: 'keep' | 'remove'
 
   /**
+   * Which comment styles are skipped, and only where a member is expected: between two
+   * fields, after `{` or `[`, before a closing bracket, and after a completed value.
+   *
+   * Strict JSON has no comments, so this is off by default - skipping one consumes
+   * characters, and only the caller knows which style its models write. Open the style you
+   * actually see.
+   *
+   * - `'line'`  - `//` to the end of the line (JSONC, and most JavaScript-trained models).
+   * - `'block'` - `/* ... *\/`, and only when it is closed: an unterminated `/*` stays text.
+   * - `'hash'`  - `#` to the end of the line (Python-trained models).
+   * - `true`    - all three. `false` or `[]` - none, which is the default.
+   *
+   * A style is never recognised inside a string or inside a bare token, so
+   * `url: https://x.com/a`, `issue: #123` and `"#ff0000"` survive every setting. With the
+   * default, a comment written between two fields ends up inside one of them - that is the
+   * cost the switch lets you take or leave. Emits `comment-skipped`.
+   */
+  comments?: boolean | CommentStyle[]
+
+  /**
    * Which bare tokens (tokens with no quotes around them) are read as a literal of another
    * language.
    *
@@ -178,6 +198,9 @@ export type JSONPath = (string | number)[]
  *   schema-valid and information-free), `schema-echo-detected` (the model reproduced the
  *   Schema instead of filling it in)
  */
+/** A comment style. See {@link RepairOptions.comments}. */
+export type CommentStyle = 'line' | 'block' | 'hash'
+
 /** A language whose bare-token literals a model may write. See {@link RepairOptions.literals}. */
 export type LiteralDialect = 'js' | 'python'
 
@@ -193,6 +216,8 @@ export type RepairFlag =
   | 'ambiguous-candidates'
   | 'empty-required'
   | 'schema-echo-detected'
+  /** A comment was skipped between two members (see `comments`). */
+  | 'comment-skipped'
   /** A bare token was read as a literal of another language (see `literals`). */
   | 'non-json-literal'
   /** A key the output never finished was dropped; its text is in `discarded`. */

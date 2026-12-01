@@ -1,6 +1,17 @@
 import { SchemaWalker } from './walker/index.js'
-import { LITERAL_DIALECTS, selection } from './options.js'
-import type { RepairFlag, RepairOptions, JSONPath } from './types.js'
+import {
+  COMMENT_DEFAULT,
+  COMMENT_STYLES,
+  LITERAL_DIALECTS,
+  selection,
+} from './options.js'
+import type {
+  CommentStyle,
+  JSONPath,
+  LiteralDialect,
+  RepairFlag,
+  RepairOptions,
+} from './types.js'
 
 /**
  * A state-machine based parser that repairs and extracts structured data from broken JSON strings.
@@ -19,6 +30,8 @@ export class RepairParser {
    * own, so one decision is not re-litigated at each nesting level.
    */
   private danglingAt: number | null = null
+  private readonly commentStyles: CommentStyle[]
+  private readonly literalDialects: LiteralDialect[]
 
   /**
    * Creates a new RepairParser instance.
@@ -32,6 +45,16 @@ export class RepairParser {
       coerceTypes: true,
       ...options,
     }
+    this.commentStyles = selection(
+      this.options.comments,
+      COMMENT_STYLES,
+      COMMENT_DEFAULT
+    )
+    this.literalDialects = selection(
+      this.options.literals,
+      LITERAL_DIALECTS,
+      LITERAL_DIALECTS
+    )
   }
 
   /**
@@ -156,10 +179,15 @@ export class RepairParser {
    * `True story` are text, and a token that carries any of it cannot be a literal.
    */
   private dialectLiteral(raw: string): { value: any } | undefined {
-    const dialects = selection(this.options.literals, LITERAL_DIALECTS)
-    if (dialects.includes('python') && RepairParser.PYTHON_LITERALS.has(raw))
+    if (
+      this.literalDialects.includes('python') &&
+      RepairParser.PYTHON_LITERALS.has(raw)
+    )
       return { value: RepairParser.PYTHON_LITERALS.get(raw) }
-    if (dialects.includes('js') && RepairParser.JS_LITERALS.has(raw))
+    if (
+      this.literalDialects.includes('js') &&
+      RepairParser.JS_LITERALS.has(raw)
+    )
       return { value: RepairParser.JS_LITERALS.get(raw) }
     return undefined
   }
@@ -173,6 +201,61 @@ export class RepairParser {
   private static readonly JS_LITERALS = new Map<string, any>([
     ['undefined', null],
   ])
+
+  /**
+   * Skips whitespace and, where a member is expected, the comments
+   * {@link RepairOptions.comments} allows. A comment is only ever recognised at a member
+   * position - never after a `:` and never inside a bare token - which is what keeps
+   * `issue: #123` and `url: https://x.com/a` intact at every setting.
+   */
+  private skipMemberGap(): void {
+    this.skipWhitespace()
+    if (this.commentStyles.length === 0) return
+    let skipped = false
+    while (this.skipOneComment()) {
+      skipped = true
+      this.skipWhitespace()
+    }
+    if (skipped) this.readFlags.add('comment-skipped')
+  }
+
+  /** Consumes one comment at the current position, when an allowed style matches one. */
+  private skipOneComment(): boolean {
+    const pair = this.input.slice(this.pos, this.pos + 2)
+    if (pair === '/*' && this.commentStyles.includes('block')) {
+      // An unterminated block comment stays text: guessing where it was meant to end would
+      // decide the value on the model's behalf.
+      const end = this.input.indexOf('*/', this.pos + 2)
+      if (end === -1) return false
+      this.pos = end + 2
+      return true
+    }
+    if (pair === '//' && this.commentStyles.includes('line'))
+      return this.skipToLineEnd()
+    if (pair[0] === '#' && this.commentStyles.includes('hash'))
+      return this.skipToLineEnd()
+    return false
+  }
+
+  /**
+   * Where the next token begins, looking past whitespace and (where a member gap is allowed)
+   * past the comments that were asked for. Does not move the parser.
+   */
+  private nextMemberPos(startPos: number): number {
+    const savedPos = this.pos
+    this.pos = startPos
+    this.skipMemberGap()
+    const at = this.pos
+    this.pos = savedPos
+    return at
+  }
+
+  /** Consumes to (not including) the next newline, or to the end of the input. */
+  private skipToLineEnd(): boolean {
+    const newline = this.input.indexOf('\n', this.pos)
+    this.pos = newline === -1 ? this.input.length : newline
+    return true
+  }
 
   /**
    * Attempts a strict JSON scalar parse (string / number / boolean / null) at the current
@@ -203,7 +286,8 @@ export class RepairParser {
     try {
       const value = parse()
       const raw = this.input.slice(startPos, this.pos)
-      this.skipWhitespace()
+      // A comment may sit between a completed value and the member separator after it.
+      this.skipMemberGap()
       // A string that ran to the end of the input without its closing quote is a value that
       // was cut off: a comma inside it belongs to the value, and no key follows it.
       const terminated =
@@ -242,9 +326,10 @@ export class RepairParser {
     const obj: any = {}
     const hasBraces = this.peek() === '{'
     if (hasBraces) this.consumeChar('{')
-    this.skipWhitespace()
+    this.skipMemberGap()
 
     while (this.pos < this.input.length && this.peek() !== '}') {
+      this.skipMemberGap()
       // A key the output never finished. The object ends here and the fragment is left
       // unconsumed, so the caller can see it in `RepairResult.discarded`.
       if (this.isDanglingTail()) {
@@ -295,7 +380,7 @@ export class RepairParser {
         this.pathStack.pop()
       }
 
-      this.skipWhitespace()
+      this.skipMemberGap()
       if (this.peek() === ',') {
         const nextIsKey = this.isLookingAtKey(this.pathStack, this.pos + 1)
         if (
@@ -303,12 +388,12 @@ export class RepairParser {
           (hasBraces && /^\s*[}]/.test(this.input.slice(this.pos + 1)))
         ) {
           this.consumeChar(',')
-          this.skipWhitespace()
+          this.skipMemberGap()
         } else if (!hasBraces) {
           break
         } else {
           this.consumeChar(',')
-          this.skipWhitespace()
+          this.skipMemberGap()
         }
       } else if (this.peek() !== '}' && this.isLookingAtKey(this.pathStack)) {
         this.skipWhitespace()
@@ -370,10 +455,11 @@ export class RepairParser {
   private consumeArray(implicit = false): any[] {
     const arr: any[] = []
     if (!implicit) this.consumeChar('[')
-    this.skipWhitespace()
+    this.skipMemberGap()
 
     let index = 0
     while (this.pos < this.input.length) {
+      this.skipMemberGap()
       // A closing bracket does not end the list when the Schema expects records and the
       // document keeps writing them: `[{"first": "Noah"}] {"first": "Ada"}` is one list of
       // two items, which is how the "array of objects" shape usually breaks.
@@ -397,10 +483,10 @@ export class RepairParser {
       } finally {
         this.pathStack.pop()
       }
-      this.skipWhitespace()
+      this.skipMemberGap()
       if (this.peek() === ',') {
         this.consumeChar(',')
-        this.skipWhitespace()
+        this.skipMemberGap()
       }
       if (this.pos === lastPos) break
     }
@@ -672,24 +758,28 @@ export class RepairParser {
 
     if (char === ',') {
       if (currentIsArray) return true
-      const remaining = this.input.slice(this.pos + 1)
-      if (/^\s*[}\]]/.test(remaining)) return true
+      // What follows the comma decides, and "follows" means after the gap: with
+      // `comments` on, a comment written after the comma is not part of the text in front of
+      // it. With the default (no styles) the gap is whitespace only, as before.
+      const after = this.nextMemberPos(this.pos + 1)
+      const remaining = this.input.slice(after)
+      if (/^[}\]]/.test(remaining)) return true
       // A comma that closes the last entry of an implicit (brace-less) object ends the
       // document, so it is a delimiter and not part of the text in front of it. Without
       // this a stray trailing comma discards an otherwise clean parse (turning `12` into
       // the captured text `'12'`) and, when it is glued to the value, gets captured with it.
-      if (/^\s*$/.test(remaining)) return true
+      if (remaining.trimEnd() === '') return true
       // A key that never got its colon is neither the next entry nor part of the value in
       // front of the comma: the document stopped there, and the value keeps its own text.
-      if (allowDanglingTail && this.isDanglingTail(this.pos + 1)) return true
-      return this.isBoundaryAhead(this.pos + 1, mode)
+      if (allowDanglingTail && this.isDanglingTail(after)) return true
+      return this.isBoundaryAhead(after, mode)
     }
 
     if (this.isBoundaryAhead(this.pos, mode)) return true
 
     if (this.isWhitespace(char)) {
       const savedPos = this.pos
-      this.skipWhitespace()
+      this.skipMemberGap()
       const nextChar = this.peek()
       const isDelim =
         nextChar === '}' ||

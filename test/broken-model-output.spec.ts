@@ -58,9 +58,13 @@ describe('open gaps in the same corpus', () => {
     })
   })
 
-  it.fails('skips the comments a model adds', async () => {
+  // Closed by `comments`, which stays off by default: strict JSON has no comments, and
+  // skipping one consumes text, so it is the caller's call (see comments.spec.ts).
+  it('skips the comments a model adds', async () => {
     expect(
-      await jsonRepair('{"a": 1, // first\n "b": 2 /* second */}')
+      await jsonRepair('{"a": 1, // first\n "b": 2 /* second */}', undefined, {
+        comments: true,
+      })
     ).toEqual({ a: 1, b: 2 })
   })
 

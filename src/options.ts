@@ -1,4 +1,4 @@
-import type { LiteralDialect } from './types.js'
+import type { CommentStyle, LiteralDialect } from './types.js'
 
 /**
  * What a `true | false | list` option selects.
@@ -23,3 +23,9 @@ export const LITERAL_DIALECTS: readonly LiteralDialect[] = ['js', 'python']
 
 /** Both dialects: a model that writes neither is the only case where this is wrong. */
 export const LITERAL_DEFAULT: readonly LiteralDialect[] = LITERAL_DIALECTS
+
+/** The comment styles {@link RepairOptions.comments} can name. */
+export const COMMENT_STYLES: readonly CommentStyle[] = ['line', 'block', 'hash']
+
+/** Strict JSON has no comments, so the default reads none. */
+export const COMMENT_DEFAULT: readonly CommentStyle[] = []

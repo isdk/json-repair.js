@@ -268,6 +268,7 @@ renderValidatorErrors(errors, 6)
 | `wrapArrays`            | `true`         | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。                                                                                                                                             |
 | `dangling`              | `true`         | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`）。设为 `false` 则把残片并入前面的字段（旧版行为）；残片始终会列入 `discarded` 并带上 `dangling-dropped` 标记。                                                                                                                                                                                                              |
 | `literals`              | `true`         | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。                                                                                                                                                         |
+| `comments`              | `false`        | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全。                                                                                                                                                                             |
 
 ```typescript
 const schema = {
