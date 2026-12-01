@@ -6,7 +6,7 @@
 
 # Interface: RepairOptions
 
-Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L4)
+Defined in: [types.ts:4](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L4)
 
 Options for the JSON repair process.
 
@@ -16,7 +16,7 @@ Options for the JSON repair process.
 
 > `optional` **additionalProperties?**: `"keep"` \| `"remove"`
 
-Defined in: [types.ts:70](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L70)
+Defined in: [types.ts:76](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L76)
 
 Defines how to handle properties not defined in the Schema.
 
@@ -33,7 +33,7 @@ which is respected on its own when validating incoming keys.
 
 > `optional` **coerceTypes?**: `boolean`
 
-Defined in: [types.ts:58](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L58)
+Defined in: [types.ts:64](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L64)
 
 Whether to coerce values to the type the Schema declares. Enabled by default.
 
@@ -50,13 +50,19 @@ parsed to, so a leading zero survives: `{ id: 01234 }` becomes `"01234"`.
 `null` and structures (`{}` / `[]`) are never stringified - `"null"` and
 `"[object Object]"` are not what a `type: 'string'` declaration asks for.
 
+A coercion that keeps part of a value and gives up the text around it says so:
+`coerced-text-dropped`. A unit given up that way (`Approx. USD`) is the option doing its
+job; text long enough to read as a sentence is listed in [RepairResult.discarded](RepairResult.md#discarded)
+too, because greedy capture can run a value into prose the model wrote after it
+(`age: 30\n\nHope this helps!}` -> `30`) and the sentence would otherwise leave no trace.
+
 ***
 
 ### comments?
 
 > `optional` **comments?**: `boolean` \| [`CommentStyle`](../type-aliases/CommentStyle.md)[]
 
-Defined in: [types.ts:109](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L109)
+Defined in: [types.ts:115](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L115)
 
 Which comment styles are skipped, and only where a member is expected: between two
 fields, after `{` or `[`, before a closing bracket, and after a completed value.
@@ -81,7 +87,7 @@ switch on is what prevents that. Emits `comment-skipped`.
 
 > `optional` **dangling?**: `boolean`
 
-Defined in: [types.ts:145](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L145)
+Defined in: [types.ts:175](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L175)
 
 Whether a key or separator the output was cut off at is dropped or kept.
 
@@ -95,11 +101,40 @@ broken key with a value after it is syntax to repair, not a fragment, and is lef
 
 ***
 
+### escapes?
+
+> `optional` **escapes?**: [`EscapeMode`](../type-aliases/EscapeMode.md)
+
+Defined in: [types.ts:162](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L162)
+
+How much the parser trusts the backslashes a document writes.
+
+The three settings read as one axis - how far the document's escapes are escapes:
+
+- `'json5'` (default): JSON's own escapes decode, the JSON5-style `\xNN` decodes to the
+  character it names, and an escape of a character that needs none is unwrapped
+  (`"\$10"` -> `$10`, `"C:\Users"` -> `C:Users`) the way JSON5 reads one.
+- `'json'`: only the escapes JSON defines decode. Anything else stays exactly as the
+  document wrote it, backslash included (`"C:\Users"` -> `C:\Users`), so markdown and
+  LaTeX punctuation keeps its backslashes and a path keeps its separators.
+- `'raw'`: nothing decodes - a backslash is content. `"C:\temp"` is a path, not a tab,
+  and `"\frac{a}{b}"` is a LaTeX command, not a form feed. The setting is honest about
+  what it costs: it applies to escapes JSON defines too, so `"a\nb"` stays two characters
+  and a value can no longer carry a newline. Use it when the values are paths, regular
+  expressions or markup rather than prose.
+
+A backslash is structural in every setting: it always keeps the character behind it inside
+the string, so a value is never cut where the model escaped something. An incomplete hex
+escape (`\xg`, `\uZZ`) decodes nothing in every setting and stays as written.
+Whichever is chosen, an escape strict JSON would reject is reported as `invalid-escape`.
+
+***
+
 ### keyMatching?
 
 > `optional` **keyMatching?**: `boolean` \| ((`key`, `properties`) => `string` \| `undefined`)
 
-Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L21)
+Defined in: [types.ts:21](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L21)
 
 Fuzzy matching of property keys against the Schema's declared `properties`.
 
@@ -122,7 +157,7 @@ When you reuse a `SchemaWalker`, pass this option to `SchemaWalker.create()`.
 
 > `optional` **literals?**: `boolean` \| [`LiteralDialect`](../type-aliases/LiteralDialect.md)[]
 
-Defined in: [types.ts:132](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L132)
+Defined in: [types.ts:138](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L138)
 
 Which bare tokens (tokens with no quotes around them) are read as a literal of another
 language.
@@ -150,7 +185,7 @@ Emits `non-json-literal`.
 
 > `optional` **locate?**: `boolean`
 
-Defined in: [types.ts:171](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L171)
+Defined in: [types.ts:201](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L201)
 
 Whether to look for the JSON inside the input text first.
 
@@ -168,7 +203,7 @@ Input that already parses as JSON is never touched either way.
 
 > `optional` **onDiscard?**: `"throw"` \| `"report"` \| `"ignore"`
 
-Defined in: [types.ts:198](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L198)
+Defined in: [types.ts:230](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L230)
 
 What to do with text the repair dropped on the floor (prose, fences, losing fragments).
 
@@ -183,15 +218,17 @@ What to do with text the repair dropped on the floor (prose, fences, losing frag
 
 > `optional` **onMultiple?**: `"best"` \| `"last"` \| `"first"` \| `"throw"`
 
-Defined in: [types.ts:188](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L188)
+Defined in: [types.ts:220](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L220)
 
 How to choose when the input contains more than one JSON fragment.
 
 - `'best'` (default): rank the fragments by how well they fit the Schema - fewer
   validation errors, more `required` fields carrying real values, more declared fields,
-  fewer undeclared keys - and take the winner. A tie is decided by position, last first,
-  because a model usually drafts before it answers; the tie is then reported as
-  `ambiguous-candidates` rather than hidden.
+  fewer Schema keywords in the answer - and take the winner. A tie is decided by position,
+  last first, because a model usually drafts before it answers; the tie is then reported as
+  `ambiguous-candidates` rather than hidden. An extra key the Schema never named is not held
+  against a fragment ([CandidateScore.undeclaredKeys](CandidateScore.md#undeclaredkeys) reports it); only an answer built
+  out of the Schema itself is.
 - `'last'` / `'first'`: take the position regardless of how well the fragment fits. The
   Schema errors of the chosen fragment are still reported.
 - `'throw'`: reject the input outright and list the candidates with their scores.
@@ -205,7 +242,7 @@ position rule (the last fragment).
 
 > `optional` **stringCaptureStrategy?**: `"conservative"` \| `"aggressive"`
 
-Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L40)
+Defined in: [types.ts:40](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L40)
 
 Strategy for greedy string capture when the strict JSON path failed for a value.
 
@@ -227,7 +264,7 @@ boundary rules described in the README apply to those unchanged.
 
 > `optional` **unescapedQuotes?**: `"keep"` \| `"declared"` \| `"lookahead"`
 
-Defined in: [types.ts:89](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L89)
+Defined in: [types.ts:95](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L95)
 
 Where a quoted value ends when the model left one of its quotes unescaped -
 `{"t": "The "Best" Paper", "y": 2020}`.
@@ -251,7 +288,7 @@ and only a quoted value it could not close comes here. Emits `unescaped-quote-in
 
 > `optional` **wrapArrays?**: `boolean`
 
-Defined in: [types.ts:158](https://github.com/isdk/json-repair.js/blob/6cd999acae99e02b51f83e93a1ce579eb312bc0e/src/types.ts#L158)
+Defined in: [types.ts:188](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L188)
 
 Whether a record the Schema expects inside a list is read as one item: a single object
 under a root `array` becomes `[object]`, and sibling records written side by side

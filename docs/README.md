@@ -37,7 +37,7 @@ Standard `json-repair` libraries only fix syntax. **@isdk/json-repair** uses you
   - **Boolean Variants**: Recognizes `yes/no`, `on/off`, `1/0`, `确定/取消` as booleans.
   - **Declared Strings Stay Text**: `{ Population: 12 }` against `{ type: 'string' }` yields `"12"`, and the digits are taken from the document, so `{ id: 01234 }` yields `"01234"`.
 - **Implicit Structure Support**: Automatically repairs missing braces in objects and arrays.
-- **Escape-Faithful Strings**: a string the strict path parses decodes exactly as `JSON.parse` does (`\n`, `\t`, `\/`, `\uXXXX`, surrogate pairs). JSON5-style `\xNN` decodes to the character it names, and an escape of a character that never needs one is unwrapped (`"\$10"` → `"$10"`).
+- **Escape-Faithful Strings**: a string the parser reads decodes exactly as `JSON.parse` does (`\n`, `\t`, `\/`, `\uXXXX`, surrogate pairs). JSON5-style `\xNN` decodes to the character it names, an escape of a character that never needs one is unwrapped (`"\$10"` → `"$10"`), and every escape strict JSON would reject is reported as `invalid-escape`. Set `escapes` when a backslash is content rather than an escape.
 - **Robust Property Boundaries**: quoted keys may contain spaces and punctuation (`"Official language": "Italian"`), and a multi-word key the Schema declares is recognised even when the document leaves it unquoted; a value that parses cleanly is never re-tokenized, so valid JSON round-trips exactly like `JSON.parse`.
 - **Fuzzy Key Matching**: `user_name`, `userName` and `USER NAME` resolve to the property your Schema declares, and the output carries the declared name.
 - **Prototype-Safe Output**: keys such as `__proto__` or `constructor` are stored as own data properties, exactly as `JSON.parse` leaves them.
@@ -148,8 +148,11 @@ await jsonRepair('Here you go:\nname: Ada', schema)
   content intact. A regular expression that strips fences would hand you `{}` instead.
 - Input that already parses as JSON is never relocated, which is what keeps valid JSON
   round-tripping exactly like `JSON.parse`.
-- Everything that was thrown away is listed in `discarded`. `onDiscard: 'throw'` refuses a
-  repair that discards anything, for callers that cannot afford to lose content.
+- Everything the locating step threw away — wrapper prose, fences, losing fragments — is
+  listed in `discarded`. `onDiscard: 'throw'` refuses a repair that discards anything, for
+  callers that cannot afford to lose content. What a coercion gives up from inside a value is
+  reported by a flag, and follows the rule described under
+  [Known Limitations](#-known-limitations--disambiguation).
 
 ### More than one fragment
 
@@ -157,9 +160,9 @@ A reply often holds several JSON fragments: a draft and a final answer, a decoy,
 out side by side where the Schema expects an array. The Schema says which one to keep, so it is a
 measurement rather than a guess. Fragments are ranked by:
 
-| Compared first                             | Then                                                                     |
-| ------------------------------------------ | ------------------------------------------------------------------------ |
-| fewer Schema violations (`errors`)         | more `required` fields carrying a real value (`""` carries nothing)      |
+| Compared first | Then |
+| --- | --- |
+| fewer Schema violations (`errors`) | more `required` fields carrying a real value (`""` carries nothing) |
 | more declared fields carrying a real value | fewer JSON Schema keywords reproduced into the answer (`schemaEchoKeys`) |
 
 A tie is decided by position — the **last** fragment first, because a model normally drafts
@@ -203,7 +206,7 @@ know — an answer that is well formed and wrong.
 A retry cannot see a placeholder either. `"name": ""` satisfies the Schema, and a model asked to
 fix an error it does not have writes the placeholder again, so the repair names it:
 `empty-required` (a required string left empty), `schema-echo-detected` (the Schema copied back as the answer, even when the copy
-parses perfectly), `ambiguous-candidates` (two fragments that fit equally well). Every decision the
+parses perfectly), `ambiguous-candidates` (two fragments that fit equally well), `coerced-text-dropped` (a coercion kept part of a value and gave up the text around it). Every decision the
 repair made is in `flags` — the full list is `RepairFlag` in the API docs — so accepting,
 retrying or escalating is a decision made on evidence, not on "it parsed".
 
@@ -276,16 +279,36 @@ survives (`{ id: 01234 }` → `"01234"`). `null` and structures are never string
 
 Escapes are decoded, not guessed:
 
-| The document writes                                           | The value contains                                                       |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `"a\nb"`, `"\t"`, `"\/"`                                      | the control character, `/` — exactly what `JSON.parse` yields            |
-| `"café"`, `"\ud83d\ude00"`                                    | `é`, `😀`; an unpaired surrogate stays where `JSON.parse` puts it        |
-| `"\xa0"` (the JSON5-style hex escape)                         | the character U+00A0                                                     |
-| `"\$10"`, `"a\qb"` (an escape of a character that needs none) | `$10`, `aqb`                                                             |
-| `note: first line\nsecond` (a captured, unquoted value)       | the text as written, backslash included — greedy capture does not decode |
+| The document writes | The value contains |
+| --- | --- |
+| `"a\nb"`, `"\t"`, `"\/"` | the control character, `/` — exactly what `JSON.parse` yields |
+| `"café"`, `"\ud83d\ude00"` | `é`, `😀`; an unpaired surrogate stays where `JSON.parse` puts it |
+| `"\xa0"` (the JSON5-style hex escape) | the character U+00A0 |
+| `"\$10"`, `"a\qb"` (an escape of a character that needs none) | `$10`, `aqb` |
+| `note: first line\nsecond` (a captured, unquoted value) | the text as written, backslash included — greedy capture does not decode |
 
 Decoding stops at decoding. An NBSP, a zero-width space or a smart quote that the document
 wrote stays in the value: rewriting those would change the model's content, not its syntax.
+
+An escape strict JSON would reject is always reported as `invalid-escape`, whatever is done
+with it: a value gained or lost a backslash, and the caller is owed that information.
+`escapes` decides how far a backslash is trusted:
+
+| `escapes` | `"\$10"` | `"C:\Users"` | `"C:\temp"` | `"\x41"` | `"a\nb"` |
+| --- | --- | --- | --- | --- | --- |
+| `'json5'` (default) | `$10` | `C:Users` | `C:`, tab, `emp` | `A` | a newline |
+| `'json'` | `\$10` | `C:\Users` | `C:`, tab, `emp` | `\x41` | a newline |
+| `'raw'` | `\$10` | `C:\Users` | `C:\temp` | `\x41` | `\n` — two characters |
+
+`'json'` repairs only the syntax it is sure of and leaves every escape JSON does not define as
+the document wrote it, which is what markdown- and LaTeX-trained models write. `'raw'` treats
+every backslash as content, which is what a document of Windows paths, regular expressions or
+LaTeX wants (`"C:\temp"` is a path, not a tab; `"\frac{a}{b}"` is a command, not a form feed)
+at the price it names: no value can carry a newline any more.
+
+A backslash stays structural at every setting — it is always the reason the character behind it
+remains inside the string — so the choice cannot change where a value ends. An incomplete hex
+escape (`"\xg"`, `"\uZZ"`) decodes nothing in every setting and is left exactly as written.
 
 ## ⚠️ Known Limitations & Disambiguation
 
@@ -297,28 +320,31 @@ wrote stays in the value: rewriting those would change the model's content, not 
   `{ "note": see "foo bar": baz here, "b": 2 }` without a schema is therefore read as `{ note: 'see', 'foo bar': 'baz here', b: 2 }`. Declaring that level's `properties` makes greedy capture stop only at real keys and restores `{ note: 'see "foo bar": baz here', b: 2 }` (see [Thinking about the heuristic](#thinking-about-the-heuristic)).
 - **Unquoted multi-word keys need a declaration.** `{ Capital: Berlin, Official language: Italian }` becomes two properties because the Schema declares `Official language`. A spaced key that is _not_ declared is not a key: `{ Capital: Berlin, Official Lang: Italian }` keeps the whole text in `Capital` under the default `'aggressive'` strategy, and splits at the space (`{ Capital: 'Berlin, Official', Lang: 'Italian' }`) under `'conservative'`.
 - **Prose that repeats a declared key is cut there.** Declared keys are breakpoints, so `{ summary: the Official language: Italian is wrong, Official language: Italian }` reads `summary = 'the'`. If a value may legitimately repeat a declared key, have the model quote its keys or pick a less colliding property name.
-- **A backslash that was meant as a path separator cannot be recovered.** `{ "path": "C:\new\test" }` really does contain the escapes `\n` and `\t`, so the value is `C:`, a newline, `ew`, a tab and `est`. Only `"C:\\new\\test"` is a Windows path, and no repairer can tell the two apart, so we do not guess.
+- **A backslash that was meant as a path separator cannot be recognised as one.** `{ "path": "C:\new\test" }` really does contain the escapes `\n` and `\t`, so the default reads `C:`, a newline, `ew`, a tab and `est`; only `"C:\\new\\test"` is a Windows path, and no repairer can tell the two apart, so we do not guess. What you can choose is how much a backslash is trusted: `escapes: 'json'` keeps an escape JSON does not define (`"C:\Users"` stays `C:\Users`), and `escapes: 'raw'` keeps every backslash, which is the only setting that survives `C:\temp` intact — at the cost of `"\n"` no longer being a newline. Either way `invalid-escape` says the document contained one.
 - **Trailing prose after a record that has no braces is kept**: `Here you go:\nname: Ada\nHope this helps!` yields `name = 'Ada\nHope this helps!'`. A brace-less value can only be cut where the Schema names the next key — a `city:` after it would cut, a sentence after it cannot be known to be prose.
-- **Fences and prose are located, not rewritten**: the wrapper text around the JSON is dropped and listed in `RepairResult.discarded`. Set `locate: false` to treat the whole string as one JSON document — nothing is located, so nothing is discarded.
+- **A number coercion cuts a value where the number ends.** `{ "age": 30 more words }` reads `age = 30`: the value keeps the first well-formed numeric token and gives up the text around it, which is what makes `约 1,200.50 元` read as `1200.5`. Greedy capture can run a value into the prose a model wrote after it (`{ age: 30\n\nHope this helps!}`), so what the coercion gave up is reported: `coerced-text-dropped` always, and the text itself in `RepairResult.discarded` when it reads as a sentence rather than as a qualifier — three words, or twenty characters with no space to count them by. `Approx. USD` stays out of `discarded`; `Hope this helps!` does not.
+- **Fences and prose are located, not rewritten**: the wrapper text around the JSON is dropped and listed in `RepairResult.discarded`. Set `locate: false` to treat the whole string as one JSON document — nothing is located, so the locating step discards nothing (a coercion that gives up a sentence still says so).
+- **Nesting deeper than 1000 levels stops the parse.** A document written `{"a": {"a": …` thousands deep is a model caught in a loop rather than a document worth reading, and walking it recursively would end in a stack overflow instead of an answer. The parser closes what it opened, flags `nesting-limited`, and lists the text it never read in `discarded`.
 
 ## ⚙️ Repair Options
 
 `jsonRepair(input, schema, options)` takes a fourth argument of type `RepairOptions`:
 
-| Option                  | Default        | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ----------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `coerceTypes`           | `true`         | Converts a value to the type the Schema declares: `"Approx. 1,200.50 USD"` → `1200.5`, `"yes"` → `true`, `"Processing!"` → `"processing"` when the enum says so, `12` → `"12"` under `type: 'string'` (the digits come from the document, so `{ id: 01234 }` → `"01234"`). `null` and structures are never stringified.                                                                                                                                                                 |
-| `keyMatching`           | `false`        | Resolves incoming keys to the names the Schema declares. `true` ignores case and separators, so `user_name`, `userName` and `USER NAME` all match `userName`; a function `(key, properties) => string \| undefined` decides itself (`undefined` keeps the key as it is). A match renames the key in the output, which also re-enables coercion for that subtree. With `true` it also decides where greedy capture stops: `user_name:` ends a value when the Schema declares `userName`. |
-| `additionalProperties`  | `'keep'`       | `'remove'` drops keys the Schema does not declare. Applied only at levels that do declare `properties` — a free-form level has no “extra” keys and is left untouched. Independent of the JSON Schema keyword `additionalProperties: false`, which is honoured on its own.                                                                                                                                                                                                               |
-| `stringCaptureStrategy` | `'aggressive'` | `'conservative'` ends greedy capture at any key-shaped token instead of only at declared Schema keys: less risk of one broken value swallowing the rest of the document, at the cost of cutting values short.                                                                                                                                                                                                                                                                           |
-| `locate`                | `true`         | Whether to look for the JSON inside the text first (fences, prose, several fragments). `false` treats the whole string as one JSON document - the behaviour up to 0.1.x. Input that already parses is never relocated either way.                                                                                                                                                                                                                                                       |
-| `onMultiple`            | `'best'`       | How to choose when the text holds more than one fragment: `'best'` ranks them by how well they fit the Schema and takes the winner (ties go to the last fragment, reported as `ambiguous-candidates`); `'last'` / `'first'` ignore the ranking; `'throw'` rejects the input and lists the fragments with their scores.                                                                                                                                                                  |
-| `onDiscard`             | `'report'`     | `'throw'` refuses a repair that had to drop prose or a losing fragment; `'ignore'` drops them without listing them in `RepairResult.discarded`.                                                                                                                                                                                                                                                                                                                                         |
-| `wrapArrays`            | `true`         | Whether a record the Schema expects inside a list is read as an item: `{ name: Ada }` under an array Schema becomes `[{ name: 'Ada' }]`, and sibling records written side by side become the items. `false` keeps what the document wrote, at the cost of the record's keys no longer being resolved against `items` (no coercion, values can run together).                                                                                                                            |
-| `dangling`              | `true`         | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`), listing the fragment in `discarded` and flagging `dangling-dropped`. `false` keeps the fragment inside the field in front of it. Dropping does not stop the parse: a record written after the closing brace is still read, so `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`.                                                                                                                |
-| `literals`              | `true`         | Which bare tokens are read as a literal of another language: `'python'` (`True`/`False`/`None`), `'js'` (`undefined`), `true` for both, `false` or `[]` for neither. A Schema that names a type at the path outranks it, and a quoted `"True"` is always a string.                                                                                                                                                                                                                      |
-| `comments`              | `false`        | Which comment styles are skipped between members: `'line'` (`//`), `'block'` (`/* */`, only when closed), `'hash'` (`#`), `true` for all three. Never read inside a string or a bare token, so `https://x` and `#123` are safe at every setting; nor is one read where a value belongs - after a `:` the text is the model's, comment-shaped or not, and can end up inside the value.                                                                                                   |
-| `unescapedQuotes`       | `'keep'`       | Where a quoted value ends when the model left a quote unescaped: `'declared'` uses a Schema-declared member after the quote as the anchor, `'lookahead'` judges by the text alone. `'keep'` infers nothing.                                                                                                                                                                                                                                                                             |
+| Option | Default | What it does |
+| --- | --- | --- |
+| `coerceTypes` | `true` | Converts a value to the type the Schema declares: `"Approx. 1,200.50 USD"` → `1200.5`, `"yes"` → `true`, `"Processing!"` → `"processing"` when the enum says so, `12` → `"12"` under `type: 'string'` (the digits come from the document, so `{ id: 01234 }` → `"01234"`). `null` and structures are never stringified. A coercion that gives up text around the value it keeps flags `coerced-text-dropped`; text long enough to read as a sentence, rather than as a unit, is listed in `discarded` too. |
+| `keyMatching` | `false` | Resolves incoming keys to the names the Schema declares. `true` ignores case and separators, so `user_name`, `userName` and `USER NAME` all match `userName`; a function `(key, properties) => string \| undefined` decides itself (`undefined` keeps the key as it is). A match renames the key in the output, which also re-enables coercion for that subtree. With `true` it also decides where greedy capture stops: `user_name:` ends a value when the Schema declares `userName`. |
+| `additionalProperties` | `'keep'` | `'remove'` drops keys the Schema does not declare. Applied only at levels that do declare `properties` — a free-form level has no “extra” keys and is left untouched. Independent of the JSON Schema keyword `additionalProperties: false`, which is honoured on its own. |
+| `stringCaptureStrategy` | `'aggressive'` | `'conservative'` ends greedy capture at any key-shaped token instead of only at declared Schema keys: less risk of one broken value swallowing the rest of the document, at the cost of cutting values short. |
+| `locate` | `true` | Whether to look for the JSON inside the text first (fences, prose, several fragments). `false` treats the whole string as one JSON document - the behaviour up to 0.1.x. Input that already parses is never relocated either way. |
+| `onMultiple` | `'best'` | How to choose when the text holds more than one fragment: `'best'` ranks them by how well they fit the Schema and takes the winner (ties go to the last fragment, reported as `ambiguous-candidates`); `'last'` / `'first'` ignore the ranking; `'throw'` rejects the input and lists the fragments with their scores. |
+| `onDiscard` | `'report'` | `'throw'` refuses a repair that had to drop prose, a losing fragment, or a sentence a value had swallowed; `'ignore'` drops them without listing them in `RepairResult.discarded`. |
+| `wrapArrays` | `true` | Whether a record the Schema expects inside a list is read as an item: `{ name: Ada }` under an array Schema becomes `[{ name: 'Ada' }]`, and sibling records written side by side become the items. `false` keeps what the document wrote, at the cost of the record's keys no longer being resolved against `items` (no coercion, values can run together). |
+| `dangling` | `true` | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`), listing the fragment in `discarded` and flagging `dangling-dropped`. `false` keeps the fragment inside the field in front of it. Dropping does not stop the parse: a record written after the closing brace is still read, so `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`. |
+| `literals` | `true` | Which bare tokens are read as a literal of another language: `'python'` (`True`/`False`/`None`), `'js'` (`undefined`), `true` for both, `false` or `[]` for neither. A Schema that names a type at the path outranks it, and a quoted `"True"` is always a string. |
+| `comments` | `false` | Which comment styles are skipped between members: `'line'` (`//`), `'block'` (`/* */`, only when closed), `'hash'` (`#`), `true` for all three. Never read inside a string or a bare token, so `https://x` and `#123` are safe at every setting; nor is one read where a value belongs - after a `:` the text is the model's, comment-shaped or not, and can end up inside the value. When one does, the repair flags `comment-in-value`. |
+| `unescapedQuotes` | `'keep'` | Where a quoted value ends when the model left a quote unescaped: `'declared'` uses a Schema-declared member after the quote as the anchor, `'lookahead'` judges by the text alone. `'keep'` infers nothing. |
+| `escapes` | `'json5'` | How much a backslash is trusted. `'json5'` decodes JSON's escapes plus `\xNN` and unwraps the rest (`"\$10"` → `$10`); `'json'` leaves anything JSON does not define as written (`"C:\Users"` → `C:\Users`); `'raw'` decodes nothing, so paths, regular expressions and LaTeX survive whole and `"\n"` is two characters. A backslash is structural in all three, and an escape strict JSON rejects raises `invalid-escape`. |
 
 ```typescript
 const schema = {
