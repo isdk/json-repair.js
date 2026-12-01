@@ -1,4 +1,4 @@
-import $RefParser from '@apidevtools/json-schema-ref-parser'
+import { dereference } from '@apidevtools/json-schema-ref-parser'
 import { cloneDeep } from 'lodash-es'
 import { JSONPath, RepairOptions } from '../types.js'
 
@@ -34,8 +34,7 @@ export class SchemaWalker {
     if (!schema) {
       return new SchemaWalker({}, options)
     }
-    const parser = new $RefParser()
-    const dereferenced = await parser.dereference(cloneDeep(schema))
+    const dereferenced = await dereference(cloneDeep(schema))
     return new SchemaWalker(dereferenced, options)
   }
 
