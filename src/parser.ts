@@ -1041,15 +1041,15 @@ export class RepairParser {
         : []
     const strVal = String(val).trim()
 
-    // 1. Enum matching
+    // 1. Enum matching: the model spelled a listed entry its own way (`Processing!` for
+    // 'processing'). Only text says something in that way - matching the printout of a listed
+    // entry would turn the string "[object Object]" into the object the Schema names, which is
+    // inventing a value rather than reading one.
     if (schema.enum) {
-      const normalizedInput = strVal.toLowerCase().replace(/[^a-z0-9]/g, '')
-      for (const enumItem of schema.enum) {
-        const normalizedEnum = String(enumItem)
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, '')
-        if (normalizedInput === normalizedEnum) {
-          return enumItem
+      const spelled = RepairParser.enumSpelling(val)
+      if (spelled !== null) {
+        for (const enumItem of schema.enum) {
+          if (RepairParser.enumSpelling(enumItem) === spelled) return enumItem
         }
       }
     }
@@ -1107,6 +1107,21 @@ export class RepairParser {
     }
 
     return val
+  }
+
+  /**
+   * How a value is spelled when comparing it to an `enum` entry: lower case, separators gone,
+   * so `Processing!` matches `'processing'` and `"user-name"` matches `userName`. `null` means
+   * there is no spelling to compare - a structured entry, `null`, a boolean, or text that says
+   * nothing once its punctuation is dropped. Only an exact match counts for those, and the
+   * Schema decides through the reported errors.
+   */
+  private static enumSpelling(value: any): string | null {
+    if (typeof value !== 'string' && typeof value !== 'number') return null
+    const spelled = String(value)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+    return spelled === '' ? null : spelled
   }
 
   /**

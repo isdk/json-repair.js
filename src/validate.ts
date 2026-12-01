@@ -119,7 +119,7 @@ function checkShape(
 
   if (Array.isArray(schema.enum)) {
     const hit = schema.enum.some(
-      (option: any) => option === value || String(option) === String(value)
+      (option: any) => option === value || sameNumber(option, value)
     )
     if (!hit) {
       errors.push({
@@ -193,6 +193,33 @@ function checkShape(
       errors.push({ path, message: `more than maxItems ${schema.maxItems}` })
     }
   }
+}
+
+/**
+ * Whether the two spell the same number. This is the one gap the repair leaves to bridge: it
+ * may hand back text where the Schema lists a number (`"3"` for `enum: [3]`), because that is
+ * what the document wrote.
+ *
+ * Comparing the string form of anything else is not agreement but coincidence: `true` and
+ * `"true"`, `null` and `"null"`, `[]` and `""` all print alike, and a Schema that lists one of
+ * them has ruled the others out. An unreported error also flatters a fragment's score, which
+ * is what the candidate ranking reads first.
+ */
+function sameNumber(option: any, value: any): boolean {
+  const a = numericText(option)
+  const b = numericText(value)
+  return a !== null && b !== null && a === b
+}
+
+/** The number a value spells, or `null` when it spells something else. */
+function numericText(value: any): string | null {
+  if (typeof value === 'number')
+    return Number.isFinite(value) ? String(value) : null
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return null
+  const n = Number(text)
+  return Number.isFinite(n) ? String(n) : null
 }
 
 function equalsConst(value: any, constant: any): boolean {
