@@ -252,6 +252,13 @@ parser follows are:
 - If a value looks truncated right at something key-shaped, that level is probably missing
   `properties` in your Schema — add them and re-run.
 
+A value that stops at a quote the model never closed is the other ambiguous case:
+`{"t": "The "Best" Paper", "y": 2020}`. By default (`unescapedQuotes: 'keep'`) it keeps the
+delimiters the document spelled. `'declared'` ends it at the first quote after which a member
+the Schema declares begins — the declared member is the anchor, so the boundary is read rather
+than guessed. `'lookahead'` applies the same rule to the text alone, for documents with no
+Schema.
+
 Numeric literals support scientific notation (`1e5`, `-2E2`) as well as the lax LLM forms
 `+5`, `.5` and `5.`. A partial literal such as `1.2.3` is kept as a string and then coerced
 according to the Schema.
@@ -306,6 +313,7 @@ wrote stays in the value: rewriting those would change the model's content, not 
 | `dangling`              | `true`         | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`). `false` writes the fragment into the field before it, as earlier versions did; the fragment is listed in `discarded` and flagged `dangling-dropped` either way.                                                                                                                                                                                                                                       |
 | `literals`              | `true`         | Which bare tokens are read as a literal of another language: `'python'` (`True`/`False`/`None`), `'js'` (`undefined`), `true` for both, `false` or `[]` for neither. A Schema that names a type at the path outranks it, and a quoted `"True"` is always a string.                                                                                                                                                                                                                      |
 | `comments`              | `false`        | Which comment styles are skipped between members: `'line'` (`//`), `'block'` (`/* */`, only when closed), `'hash'` (`#`), `true` for all three. Never read inside a string or a bare token, so `https://x` and `#123` are safe at every setting.                                                                                                                                                                                                                                        |
+| `unescapedQuotes`       | `'keep'`       | Where a quoted value ends when the model left a quote unescaped: `'declared'` uses a Schema-declared member after the quote as the anchor, `'lookahead'` judges by the text alone. `'keep'` infers nothing.                                                                                                                                                                                                                                                                             |
 
 ```typescript
 const schema = {

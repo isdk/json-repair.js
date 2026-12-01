@@ -219,6 +219,8 @@ renderValidatorErrors(errors, 6)
 - 如果值里可能合法地出现 `word:` 或 `"phrase":`，要么让模型输出正确转义的 JSON（严格解析直接胜出），要么在 Schema 里声明该层级的属性。
 - 如果某个值在“看起来像键”的地方被截断，通常是你的 Schema 在该层级缺少 `properties` —— 补上后重试。
 
+另一类歧义是模型写了一半的引号：`{"t": "The "Best" Paper", "y": 2020}`。默认 `unescapedQuotes: 'keep'`，值会保留文档里写的引号。`'declared'` 在“引号之后紧跟 schema 声明过的成员”的位置结束该值——被声明的成员就是锚点，边界于是是被读出来的，而不是猜出来的。`'lookahead'` 只凭文本形状套用同一规则，适用于没有 schema 的文档。
+
 数字字面量支持科学计数法（`1e5`、`-2E2`），也容忍 LLM 常见的 `+5`、`.5`、`5.`。而 `1.2.3` 这种不完整的字面量会先作为字符串保留，再按 Schema 做强制转换。
 
 反方向同样成立：Schema 声明 `type: 'string'` 时 `12` 会被转成 `"12"`；并且文本取自文档原文而非解析后的数字，所以前导零不会丢失（`{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。
@@ -269,6 +271,7 @@ renderValidatorErrors(errors, 6)
 | `dangling`              | `true`         | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`）。设为 `false` 则把残片并入前面的字段（旧版行为）；残片始终会列入 `discarded` 并带上 `dangling-dropped` 标记。                                                                                                                                                                                                              |
 | `literals`              | `true`         | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。                                                                                                                                                         |
 | `comments`              | `false`        | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全。                                                                                                                                                                             |
+| `unescapedQuotes`       | `'keep'`       | 模型漏写引号时，引号值在哪里结束：`'declared'` 以引号之后 schema 声明过的成员作为锚点，`'lookahead'` 仅凭文本形状判断，`'keep'` 不做任何推断。                                                                                                                                                                                                                                             |
 
 ```typescript
 const schema = {

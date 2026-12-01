@@ -141,9 +141,10 @@ export class RepairParser {
       return strict.value
     }
 
-    // 3. Fallback to Greedy Capture
+    // 3. A quoted value whose own quote the model never closed, then Greedy Capture.
     this.pos = startPos
-    const rawValue = this.consumeGreedyString()
+    const rawValue =
+      this.consumeUnterminatedString() ?? this.consumeGreedyString()
 
     // A Schema that says what kind of value belongs here is the authority on it, and
     // coercion applies that. Only where the Schema is silent does the token's own dialect get
@@ -201,6 +202,67 @@ export class RepairParser {
   private static readonly JS_LITERALS = new Map<string, any>([
     ['undefined', null],
   ])
+
+  /**
+   * A value that begins with a `"` the model never closed -
+   * `{"t": "The "Best" Paper", "y": 2020}`. Each later quote is a candidate for where the
+   * value meant to end, and it is one only if a member follows it. With `'declared'` that
+   * member also has to be one the Schema names at this level, which is the difference between
+   * knowing the boundary and guessing it.
+   *
+   * @returns the content of the value, or `undefined` when no candidate is confirmed (in
+   * which case greedy capture reads it, as it always did).
+   */
+  private consumeUnterminatedString(): string | undefined {
+    const mode = this.options.unescapedQuotes ?? 'keep'
+    if (mode === 'keep' || this.peek() !== '"') return undefined
+    const requireDeclared = mode === 'declared'
+
+    for (let at = this.pos + 1; at < this.input.length; at++) {
+      if (this.input[at] === '\\') {
+        at++ // an escaped character is content, whatever it is
+        continue
+      }
+      if (this.input[at] !== '"' || !this.closesValueAt(at, requireDeclared))
+        continue
+
+      this.next() // the opening quote
+      let content = ''
+      while (this.pos < at) {
+        content +=
+          this.peek() === '\\' && this.pos + 1 < at
+            ? this.consumeEscape()
+            : this.next()
+      }
+      this.next() // the quote that closed it
+      this.readFlags.add('unescaped-quote-inferred')
+      return content
+    }
+    return undefined
+  }
+
+  /**
+   * Whether the quote at `quoteAt` ends the value: a member separator, a closing bracket or
+   * the end of the document has to follow it - and under `'declared'`, the member has to be a
+   * key the Schema declares.
+   */
+  private closesValueAt(quoteAt: number, requireDeclared: boolean): boolean {
+    const savedPos = this.pos
+    this.pos = quoteAt + 1
+    const closes = this.isAtDelimiter('structural')
+    this.pos = savedPos
+    if (!closes) return false
+    if (!requireDeclared) return true
+
+    const after = this.nextMemberPos(quoteAt + 1)
+    // The container ending is confirmation enough: the Schema already said what level this is.
+    if (after >= this.input.length) return true
+    if (this.input[after] === '}' || this.input[after] === ']') return true
+
+    const parent = this.pathStack.slice(0, -1)
+    const key = this.matchKey(after + (this.input[after] === ',' ? 1 : 0))
+    return key !== null && this.walker.matchProperty(parent, key) !== null
+  }
 
   /**
    * Skips whitespace and, where a member is expected, the comments

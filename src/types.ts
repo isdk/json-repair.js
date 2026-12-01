@@ -70,6 +70,25 @@ export interface RepairOptions {
   additionalProperties?: 'keep' | 'remove'
 
   /**
+   * Where a quoted value ends when the model left one of its quotes unescaped -
+   * `{"t": "The "Best" Paper", "y": 2020}`.
+   *
+   * - `'keep'` (default) - what the document spells, delimiters included:
+   *   `t = '"The "Best" Paper"'`. Nothing is inferred, which is the rule the README section
+   *   "How Property Boundaries Are Detected" describes.
+   * - `'declared'` - the first quote after which a member the Schema declares begins:
+   *   `t = 'The "Best" Paper'`. The Schema named that member, so the boundary is known rather
+   *   than guessed - and where the Schema names nothing at that level, nothing is inferred
+   *   either.
+   * - `'lookahead'` - the same rule judged by the shape of the text alone, for documents with
+   *   no Schema. It reads more, and guesses more.
+   *
+   * A document that `JSON.parse` accepts is never affected: the strict parse is tried first,
+   * and only a quoted value it could not close comes here. Emits `unescaped-quote-inferred`.
+   */
+  unescapedQuotes?: 'keep' | 'declared' | 'lookahead'
+
+  /**
    * Which comment styles are skipped, and only where a member is expected: between two
    * fields, after `{` or `[`, before a closing bracket, and after a completed value.
    *
@@ -216,6 +235,8 @@ export type RepairFlag =
   | 'ambiguous-candidates'
   | 'empty-required'
   | 'schema-echo-detected'
+  /** A quoted value's closing quote was inferred (see `unescapedQuotes`). */
+  | 'unescaped-quote-inferred'
   /** A comment was skipped between two members (see `comments`). */
   | 'comment-skipped'
   /** A bare token was read as a literal of another language (see `literals`). */
