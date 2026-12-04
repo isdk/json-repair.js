@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.3.0](///compare/v0.2.0...v0.3.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* **options:** RepairOptions.additionalProperties no longer takes 'keep' |
+  'remove'. A Schema stating `additionalProperties: false` now drops undeclared
+  keys (listed in `discarded`, flagged `undeclared-keys-dropped`) instead of
+  keeping them and reporting a validation error. Migrate
+  `additionalProperties: 'remove'` to `false`, and `'keep'` to omitting the
+  option.
+
+### Features
+
+* **key-matching:** name the forms a key may vary by a8106c4
+* **options:** make additionalProperties the JSON Schema keyword itself ee52b9a
+* **walker:** read patternProperties as a declaration of keys 84b6779
+
+### Bug Fixes
+
+* **key-matching:** read the key forms from the walker that owns them 7ad76f7
+* **parser:** match JSON's own literals as whole tokens dcc2a9b
+* **pkg:** keep the generated docs in the repository, out of the package 44ee6f9
+* **pkg:** name one repository, and ship the changelog bd11cdb
+* **walker:** read what a combinator declares about a level 2d6220a
+
 ## [0.2.0](https://github.com/isdk/json-repair.js/compare/v0.1.3...v0.2.0) (2026-12-01)
 
 ### ⚠ BREAKING CHANGES
