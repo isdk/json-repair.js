@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
-## [0.2.0](https://github.com///compare/v0.1.3...v0.2.0) (2026-12-01)
+## [0.2.0](https://github.com/isdk/json-repair.js/compare/v0.1.3...v0.2.0) (2026-12-01)
 
 ### ⚠ BREAKING CHANGES
 
@@ -12,42 +12,42 @@ All notable changes to this project will be documented in this file. See [commit
 
 ### Features
 
-* locate JSON inside LLM output, rank fragments, report diagnostics ([508b580](https://github.com///commit/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3))
-* **parser:** name a comment that ended up inside a value ([5f3d3d7](https://github.com///commit/5f3d3d7d594b58abccc2ea6ecb8f9723d8fa2e77))
-* **parser:** read bare tokens as the literal the model meant ([9fe502e](https://github.com///commit/9fe502e159341d3871cdf357267e46b631875354))
-* **parser:** report an escape strict JSON rejects, and set how far it is trusted ([947d570](https://github.com///commit/947d570e73e21644d866a2edae3ed443fd6f670b))
-* **parser:** report the text a number coercion gives up ([8a4b9f6](https://github.com///commit/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0))
-* **parser:** say where a quoted value ends when its quote was left open ([f28938c](https://github.com///commit/f28938c83b3088ab669e3c0af3a0272e99c42404))
-* **parser:** skip the comments a model adds between members ([7706b49](https://github.com///commit/7706b49483f99602275719ad07355392389bfe06))
+* locate JSON inside LLM output, rank fragments, report diagnostics ([508b580](https://github.com/isdk/json-repair.js/commit/508b580b60dfb0efb5c7823ee23bdbb2d6760bf3))
+* **parser:** name a comment that ended up inside a value ([5f3d3d7](https://github.com/isdk/json-repair.js/commit/5f3d3d7d594b58abccc2ea6ecb8f9723d8fa2e77))
+* **parser:** read bare tokens as the literal the model meant ([9fe502e](https://github.com/isdk/json-repair.js/commit/9fe502e159341d3871cdf357267e46b631875354))
+* **parser:** report an escape strict JSON rejects, and set how far it is trusted ([947d570](https://github.com/isdk/json-repair.js/commit/947d570e73e21644d866a2edae3ed443fd6f670b))
+* **parser:** report the text a number coercion gives up ([8a4b9f6](https://github.com/isdk/json-repair.js/commit/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0))
+* **parser:** say where a quoted value ends when its quote was left open ([f28938c](https://github.com/isdk/json-repair.js/commit/f28938c83b3088ab669e3c0af3a0272e99c42404))
+* **parser:** skip the comments a model adds between members ([7706b49](https://github.com/isdk/json-repair.js/commit/7706b49483f99602275719ad07355392389bfe06))
 
 ### Bug Fixes
 
-* **cache:** bound the compiled key patterns ([cdd1927](https://github.com///commit/cdd19273199060a8ee22c01d8f570d981895a7eb))
-* decode JSON string escapes exactly like JSON.parse ([4fa74fd](https://github.com///commit/4fa74fd354f0d5b230300897ed62a0473c247a4c))
-* **parser:** a URL scheme or a path is not a property key ([27e0843](https://github.com///commit/27e08430493558f329ac09469544d85b850cda52))
-* **parser:** end the document where the output was cut off ([854d8cd](https://github.com///commit/854d8cd201adc0d8dd6b63cd53d11734d020d2ae))
-* **parser:** finish what a heuristic starts without damaging the rest ([975b505](https://github.com///commit/975b5058210888c1fb8dae24668180a634239819))
-* **parser:** keep the boundary probe from re-reading the value ([290439c](https://github.com///commit/290439cb9a1430c797494be8b5e5234177472b8d))
-* **parser:** stop at a nesting limit instead of overflowing the stack ([f66f069](https://github.com///commit/f66f069e3699212f03d9327af89880a82ef7f56a))
-* **validate:** compare a listed value by content, in const and enum alike ([5923b17](https://github.com///commit/5923b1750e0225a76f0e391961ea9f4d4eb3907a))
-* **validate:** match an enum entry by value, not by its string form ([b0280a9](https://github.com///commit/b0280a94f2e1ff56ada9f5005543edd8ec76323e))
-* **walker:** import the ref parser by name so require() can load it ([eaaa867](https://github.com///commit/eaaa867aa1a267b87104dfff15b41510ad922c31))
+* **cache:** bound the compiled key patterns ([cdd1927](https://github.com/isdk/json-repair.js/commit/cdd19273199060a8ee22c01d8f570d981895a7eb))
+* decode JSON string escapes exactly like JSON.parse ([4fa74fd](https://github.com/isdk/json-repair.js/commit/4fa74fd354f0d5b230300897ed62a0473c247a4c))
+* **parser:** a URL scheme or a path is not a property key ([27e0843](https://github.com/isdk/json-repair.js/commit/27e08430493558f329ac09469544d85b850cda52))
+* **parser:** end the document where the output was cut off ([854d8cd](https://github.com/isdk/json-repair.js/commit/854d8cd201adc0d8dd6b63cd53d11734d020d2ae))
+* **parser:** finish what a heuristic starts without damaging the rest ([975b505](https://github.com/isdk/json-repair.js/commit/975b5058210888c1fb8dae24668180a634239819))
+* **parser:** keep the boundary probe from re-reading the value ([290439c](https://github.com/isdk/json-repair.js/commit/290439cb9a1430c797494be8b5e5234177472b8d))
+* **parser:** stop at a nesting limit instead of overflowing the stack ([f66f069](https://github.com/isdk/json-repair.js/commit/f66f069e3699212f03d9327af89880a82ef7f56a))
+* **validate:** compare a listed value by content, in const and enum alike ([5923b17](https://github.com/isdk/json-repair.js/commit/5923b1750e0225a76f0e391961ea9f4d4eb3907a))
+* **validate:** match an enum entry by value, not by its string form ([b0280a9](https://github.com/isdk/json-repair.js/commit/b0280a94f2e1ff56ada9f5005543edd8ec76323e))
+* **walker:** import the ref parser by name so require() can load it ([eaaa867](https://github.com/isdk/json-repair.js/commit/eaaa867aa1a267b87104dfff15b41510ad922c31))
 
-## [0.1.3](https://github.com///compare/v0.1.2...v0.1.3) (2026-11-30)
+## [0.1.3](https://github.com/isdk/json-repair.js/compare/v0.1.2...v0.1.3) (2026-11-30)
 
 ### Features
 
-* wire up keyMatching, additionalProperties and stringCaptureStrategy ([3aea142](https://github.com///commit/3aea14276d07fc71ad86f4d26d768f071b1ee21c))
+* wire up keyMatching, additionalProperties and stringCaptureStrategy ([3aea142](https://github.com/isdk/json-repair.js/commit/3aea14276d07fc71ad86f4d26d768f071b1ee21c))
 
 ### Bug Fixes
 
-* honour Schema-declared types that the parser used to ignore ([bd99943](https://github.com///commit/bd999430e5a6ec831a040451c76463ff7791a09a))
-* keep clean parses and recognize quoted keys containing whitespace ([fbe4973](https://github.com///commit/fbe49736f3862b38354f93edf3dee294dbc2ed1e))
-* never touch the prototype chain and dereference a copy of the Schema ([681d40f](https://github.com///commit/681d40f72400a92a50431dd5576db64ef7f1073c))
-* parse scientific notation and stop a number at the end of the literal ([49ac3f4](https://github.com///commit/49ac3f403ff4bd148e118dd8fa506af1f3eec264))
-* recognise Schema-declared multi-word keys in unquoted documents ([59c6d36](https://github.com///commit/59c6d36037a5cf1865954685d9201a03bb3231c6))
-* take the first numeric token when coercing a noisy number ([d3b5f1b](https://github.com///commit/d3b5f1be9194cc880aea62ac3cdbb40d14ed2d29))
-* use hasOwnProperty.call for the duplicate-key check ([e575794](https://github.com///commit/e575794cf3a652c9a872ea13f965453a797ddef5))
+* honour Schema-declared types that the parser used to ignore ([bd99943](https://github.com/isdk/json-repair.js/commit/bd999430e5a6ec831a040451c76463ff7791a09a))
+* keep clean parses and recognize quoted keys containing whitespace ([fbe4973](https://github.com/isdk/json-repair.js/commit/fbe49736f3862b38354f93edf3dee294dbc2ed1e))
+* never touch the prototype chain and dereference a copy of the Schema ([681d40f](https://github.com/isdk/json-repair.js/commit/681d40f72400a92a50431dd5576db64ef7f1073c))
+* parse scientific notation and stop a number at the end of the literal ([49ac3f4](https://github.com/isdk/json-repair.js/commit/49ac3f403ff4bd148e118dd8fa506af1f3eec264))
+* recognise Schema-declared multi-word keys in unquoted documents ([59c6d36](https://github.com/isdk/json-repair.js/commit/59c6d36037a5cf1865954685d9201a03bb3231c6))
+* take the first numeric token when coercing a noisy number ([d3b5f1b](https://github.com/isdk/json-repair.js/commit/d3b5f1be9194cc880aea62ac3cdbb40d14ed2d29))
+* use hasOwnProperty.call for the duplicate-key check ([e575794](https://github.com/isdk/json-repair.js/commit/e575794cf3a652c9a872ea13f965453a797ddef5))
 
 ## [0.1.2](https://github.com/isdk/json-repair.js/compare/v0.1.1...v0.1.2) (2026-01-30)
 

@@ -33,11 +33,45 @@ describe('package.json', () => {
   })
 
   it('publishes the built surface and the READMEs, nothing else', () => {
-    expect(pkg.files).toEqual(['dist', 'docs', 'README.cn.md', 'LICENSE-MIT'])
-    // The two things that were in the tarball because nothing was declared: coverage output and
-    // the toolchain's configuration.
+    expect(pkg.files).toEqual([
+      'dist',
+      'docs',
+      'README.cn.md',
+      'CHANGELOG.md',
+      'LICENSE-MIT',
+    ])
+    // What was in the tarball because nothing was declared: coverage output and the
+    // toolchain's configuration. `CHANGELOG.md` is in `files` because a reader of the installed
+    // package - and the person deciding whether to take a breaking change - should not have to
+    // go to the repository to find out what changed.
     for (const unwanted of ['coverage', 'src', 'test', 'example'])
       expect(pkg.files).not.toContain(unwanted)
+  })
+
+  it('names one repository, so the release notes link somewhere', () => {
+    // `commit-and-tag-version` builds every CHANGELOG link from the repository URL. The
+    // shorthand string form ("https://github.com/user/repo") is not the one it parses, and a
+    // URL it cannot read produced links like `https://github.com///commit/<sha>` - a changelog
+    // of dead links, one per change, from 0.1.1 to 0.2.0.
+    expect(pkg.repository).toEqual({
+      type: 'git',
+      url: 'git+https://github.com/isdk/json-repair.js.git',
+    })
+    // The issue tracker is a different URL from the repository: the scoped name written into it
+    // pointed at a user called `@isdk` and 404ed.
+    expect(pkg.bugs).toBe('https://github.com/isdk/json-repair.js/issues')
+    expect(pkg.homepage).toBe('https://github.com/isdk/json-repair.js')
+  })
+
+  it('repairs the changelog links the release tool writes', () => {
+    // A repository called `json-repair.js` is one the release tool cannot read: its URL parser
+    // takes the `.js` for a file extension, and every link it writes comes out as
+    // `https://github.com///commit/<sha>`. Changing the field to another shape does not help -
+    // the git remote and the `homepage` are parsed the same way. The fix is therefore after the
+    // tool, and this assertion keeps it from being tidied away as dead weight.
+    expect(pkg.scripts['release.links']).toContain(
+      's|github.com///|github.com/isdk/json-repair.js/|g'
+    )
   })
 
   it('states the Node floor the dependencies imply', () => {

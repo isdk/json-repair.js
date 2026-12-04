@@ -18,8 +18,11 @@
   ],
   "author": "Riceball LEE <snowyu.lee@gmail.com>",
   "homepage": "https://github.com/isdk/json-repair.js",
-  "repository": "https://github.com/isdk/json-repair.js",
-  "bugs": "https://github.com/@isdk/json-repair.js/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isdk/json-repair.js.git"
+  },
+  "bugs": "https://github.com/isdk/json-repair.js/issues",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -52,7 +55,8 @@
     "style:fix": "pnpm run format:fix && pnpm run lint:fix",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "release": "pnpm run clean && pnpm run build && git add -f docs && git ci -m 'docs: update API docs' && pnpm dlx commit-and-tag-version -s",
+    "release": "pnpm run style && pnpm run typecheck && pnpm test && pnpm run clean && pnpm run build && git add -f docs && (git diff --cached --quiet || git commit -m 'docs: update API docs') && pnpm dlx commit-and-tag-version -s",
+    "release.links": "grep -q 'github.com///' CHANGELOG.md && { sed -i 's|github.com///|github.com/isdk/json-repair.js/|g' CHANGELOG.md; git add CHANGELOG.md; git commit -m 'docs(changelog): repair the links the release tool wrote'; } || true",
     "release.alpha": "pnpm run release -- --prerelease alpha",
     "prepublishOnly": "pnpm run build"
   },
@@ -84,6 +88,7 @@
     "dist",
     "docs",
     "README.cn.md",
+    "CHANGELOG.md",
     "LICENSE-MIT"
   ],
   "engines": {
