@@ -1362,18 +1362,31 @@ export class RepairParser {
   }
 
   /**
+   * Consumes one of JSON's own literals - `true`, `false`, `null` - only when the whole token
+   * is that word: the character after it has to end the token, not continue it.
+   *
+   * A bare `n` is the model's word, not `null`. Reading a prefix as the literal invents a missing
+   * value where the document wrote text, and inventing `null` is the one mistake no caller
+   * notices: it is exactly what a truncated answer usually looks like. {@link consumeValue}
+   * falls back to greedy capture when nothing is consumed here, so the text comes back whole.
+   *
+   * @returns whether the token was the literal.
+   */
+  private consumeKeyword(word: string): boolean {
+    const end = this.pos + word.length
+    if (this.input.slice(this.pos, end) !== word) return false
+    const after = this.input[end]
+    if (after !== undefined && RepairParser.WORD_CHAR.test(after)) return false
+    this.pos = end
+    return true
+  }
+
+  /**
    * Consumes a standard JSON boolean.
    */
   private consumeBoolean(): boolean {
-    const s = this.input.slice(this.pos)
-    if (s.startsWith('true')) {
-      this.pos += 4
-      return true
-    }
-    if (s.startsWith('false')) {
-      this.pos += 5
-      return false
-    }
+    if (this.consumeKeyword('true')) return true
+    this.consumeKeyword('false')
     return false
   }
 
@@ -1381,7 +1394,7 @@ export class RepairParser {
    * Consumes a standard JSON null.
    */
   private consumeNull(): null {
-    this.pos += 4
+    this.consumeKeyword('null')
     return null
   }
 

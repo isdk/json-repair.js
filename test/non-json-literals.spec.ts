@@ -167,3 +167,40 @@ describe('bare tokens that are a literal of another language', () => {
     expect(await jsonRepair(text)).toEqual(JSON.parse(text))
   })
 })
+
+/**
+ * JSON's own literals are read whole, like the dialect literals above are. A token that merely
+ * begins with one is the text the model wrote: `n` is not `null`, and reading it as one invents
+ * a missing value where the document had a word - the mistake is invisible, because `null` is
+ * what a truncated answer usually looks like.
+ */
+describe('JSON literals are matched as whole tokens', () => {
+  it('reads the literals themselves', async () => {
+    expect(await jsonRepair('{ a: null, b: true, c: false }')).toEqual({
+      a: null,
+      b: true,
+      c: false,
+    })
+  })
+
+  it('does not read a shorter prefix as null', async () => {
+    expect(await jsonRepair('{ a: n }')).toEqual({ a: 'n' })
+    expect(await jsonRepair('{ a: nu }')).toEqual({ a: 'nu' })
+    expect(await jsonRepair('{ a: null, b: n }')).toEqual({ a: null, b: 'n' })
+  })
+
+  it('does not read a longer word as a literal', async () => {
+    expect(await jsonRepair('{ a: nullify, b: 2 }')).toEqual({
+      a: 'nullify',
+      b: 2,
+    })
+    expect(await jsonRepair('{ a: truly, b: falsy }')).toEqual({
+      a: 'truly',
+      b: 'falsy',
+    })
+  })
+
+  it('a cut-off literal at the end of the document stays a literal', async () => {
+    expect(await jsonRepair('{ a: nul')).toEqual({ a: 'nul' })
+  })
+})
