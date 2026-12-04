@@ -9,10 +9,11 @@ import type { JSONPath, ValidationError } from './types.js'
  * walking this library already does.
  *
  * The keywords covered are the ones that describe a shape an LLM can get wrong: `type`
- * (including `integer` and unions), `required`, `properties`, `additionalProperties: false`,
- * `items`, `enum`, `const`, `pattern`, `format` for dates and times, numeric bounds, string
- * length and array length. Unknown keywords are ignored, and so is everything below a Schema
- * that says nothing.
+ * (including `integer` and unions), `required`, `properties`, `additionalProperties` (the
+ * Schema's own, or the default `RepairOptions.additionalProperties` gives it), `items`,
+ * `enum`, `const`, `pattern`, `format` for dates and times, numeric bounds, string length and
+ * array length. Unknown keywords are ignored, and so is everything below a Schema that says
+ * nothing.
  *
  * `allOf` / `anyOf` / `oneOf` are read where they describe the level - `SchemaWalker` folds
  * their types, declared names, `items` and listed values into it before this validator sees it,
@@ -84,8 +85,7 @@ function walkValue(
     }
 
     for (const key of ownKeys(value)) {
-      const declared = schema.properties ? key in schema.properties : true
-      if (!declared && schema.additionalProperties === false) {
+      if (!walker.allowsProperty(path, key)) {
         errors.push({
           path: [...path, key],
           message: 'property is not declared by the Schema',

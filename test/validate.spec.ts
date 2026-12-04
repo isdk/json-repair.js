@@ -44,19 +44,56 @@ describe('validation of a repaired value', () => {
     expect(paths).toContain('age')
   })
 
-  it('reports missing required fields and undeclared keys', async () => {
+  it('drops a key the Schema forbids instead of reporting it', async () => {
     // The name is quoted so the strict path claims it; an unquoted one would swallow
     // `bogus: 1` into its own value, which is the documented greedy-capture rule.
     const r = await jsonRepairResult('{ "name": "Noah", bogus: 1 }', contact)
+    expect(r.value).toEqual({ name: 'Noah' })
     expect(r.errors.some((e) => e.message.includes('required'))).toBe(true)
-    expect(r.errors.some((e) => e.path.join('.') === 'bogus')).toBe(true)
+    expect(r.discarded).toEqual(['bogus: 1'])
+    expect(r.flags).toContain('undeclared-keys-dropped')
+  })
+
+  it('reports what the Schema forbids when the value did not come from the parser', async () => {
+    const walker = await SchemaWalker.create(contact)
+    expect(
+      validateValue(
+        { name: 'Noah', email: 'noah@example.io', bogus: 1 },
+        walker
+      )
+    ).toEqual([
+      { path: ['bogus'], message: 'property is not declared by the Schema' },
+    ])
+  })
+
+  it('applies the additionalProperties default the walker was built with', async () => {
+    const walker = await SchemaWalker.create(
+      { type: 'object', properties: { name: { type: 'string' } } },
+      { additionalProperties: false }
+    )
+    expect(validateValue({ name: 'Ada', nick: 'A' }, walker)).toEqual([
+      { path: ['nick'], message: 'property is not declared by the Schema' },
+    ])
+  })
+
+  it('validates an undeclared value against a Schema-shaped default', async () => {
+    const walker = await SchemaWalker.create(
+      { type: 'object', properties: { name: { type: 'string' } } },
+      { additionalProperties: { type: 'number' } }
+    )
+    expect(validateValue({ name: 'Ada', score: 'x' }, walker)).toEqual([
+      { path: ['score'], message: 'expected number, got string' },
+    ])
   })
 
   it('renders errors in the compact form a small model can act on', async () => {
-    const r = await jsonRepairResult('{ "name": "Noah", bogus: 1 }', contact)
+    const r = await jsonRepairResult(
+      '{ "name": "Noah", age: "thirty", status: maybe }',
+      contact
+    )
     const text = renderValidatorErrors(r.errors, 6)
     expect(text).toMatch(/^- email: missing required property$/m)
-    expect(text).toMatch(/^- bogus: /m)
+    expect(text).toMatch(/^- status: /m)
   })
 
   it('checks a constant, a format and the numeric bounds', async () => {

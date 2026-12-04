@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { jsonRepair, SchemaWalker } from '../src/index.js'
+import { jsonRepair, jsonRepairResult, SchemaWalker } from '../src/index.js'
 
 /**
  * Behaviour of every documented `RepairOptions` switch.
@@ -11,8 +11,10 @@ import { jsonRepair, SchemaWalker } from '../src/index.js'
  * - `keyMatching` resolves an incoming key to the Schema's canonical property name
  *   and the *canonical* name is what ends up in the output and in the schema lookup
  *   path, so coercion of nested values keeps working.
- * - `additionalProperties: 'remove'` drops keys that the Schema does not declare at
- *   a level that *does* declare properties (a free-form object is never emptied).
+ * - `additionalProperties` is the JSON Schema keyword's value, given as the default for
+ *   every level that does not state it itself. `false` drops the keys a level does not
+ *   declare (a free-form level is never emptied); a Schema coerces and validates the values
+ *   of the keys it does not declare.
  * - `stringCaptureStrategy: 'conservative'` makes greedy capture stop at any
  *   key-shaped token instead of only at Schema-declared keys.
  */
@@ -151,7 +153,7 @@ describe('coerceTypes', () => {
 })
 
 describe('additionalProperties', () => {
-  it("keeps undeclared keys by default ('keep')", async () => {
+  it('keeps undeclared keys, which is what JSON Schema allows by default', async () => {
     const result = await jsonRepair(
       '{ userName: "Ada", junk: { deep: 2 } }',
       userSchema
@@ -159,40 +161,82 @@ describe('additionalProperties', () => {
     expect(result).toEqual({ userName: 'Ada', junk: { deep: 2 } })
   })
 
-  it("drops keys the Schema does not declare with 'remove'", async () => {
-    const result = await jsonRepair(
+  it('drops keys that `false` forbids, and names what it dropped', async () => {
+    const result = await jsonRepairResult(
       '{ userName: "Ada", junk: { deep: 2 }, userAge: 36 }',
       userSchema,
-      { additionalProperties: 'remove' }
+      { additionalProperties: false }
     )
-    expect(result).toEqual({ userName: 'Ada', userAge: 36 })
+    expect(result.value).toEqual({ userName: 'Ada', userAge: 36 })
+    expect(result.errors).toEqual([])
+    expect(result.flags).toContain('undeclared-keys-dropped')
+    expect(result.discarded).toEqual(['junk: { deep: 2 }'])
   })
 
-  it("applies 'remove' at nested levels too", async () => {
-    const result = await jsonRepair(
-      '{ profile: { home_town: "Geneva", noise: true } }',
+  it('applies the default at nested levels and inside arrays too', async () => {
+    expect(
+      await jsonRepair(
+        '{ profile: { home_town: "Geneva", noise: true } }',
+        userSchema,
+        { additionalProperties: false }
+      )
+    ).toEqual({ profile: { home_town: 'Geneva' } })
+
+    expect(
+      await jsonRepair(
+        '[{ id: 1, note: "x" }]',
+        {
+          type: 'array',
+          items: { type: 'object', properties: { id: { type: 'number' } } },
+        },
+        { additionalProperties: false }
+      )
+    ).toEqual([{ id: 1 }])
+  })
+
+  it('reads the Schema keyword and the option as one rule', async () => {
+    const strict = { ...userSchema, additionalProperties: false }
+    const bySchema = await jsonRepairResult(
+      '{ userName: "Ada", junk: 1 }',
+      strict
+    )
+    const byOption = await jsonRepairResult(
+      '{ userName: "Ada", junk: 1 }',
       userSchema,
-      { additionalProperties: 'remove' }
+      {
+        additionalProperties: false,
+      }
     )
-    expect(result).toEqual({ profile: { home_town: 'Geneva' } })
+    expect(bySchema.value).toEqual(byOption.value)
+    expect(bySchema.discarded).toEqual(byOption.discarded)
+    expect(bySchema.flags).toContain('undeclared-keys-dropped')
   })
 
-  it("applies 'remove' inside arrays of objects", async () => {
+  it('is a default, so a level that says so itself wins', async () => {
     const schema = {
-      type: 'array',
-      items: { type: 'object', properties: { id: { type: 'number' } } },
+      type: 'object',
+      properties: {
+        profile: {
+          type: 'object',
+          properties: { home_town: { type: 'string' } },
+          additionalProperties: true,
+        },
+      },
     }
-    const result = await jsonRepair('[{ id: 1, note: "x" }]', schema, {
-      additionalProperties: 'remove',
-    })
-    expect(result).toEqual([{ id: 1 }])
+    expect(
+      await jsonRepair(
+        '{ profile: { home_town: "Geneva", noise: true } }',
+        schema,
+        { additionalProperties: false }
+      )
+    ).toEqual({ profile: { home_town: 'Geneva', noise: true } })
   })
 
-  it('never empties a level whose Schema declares no properties', async () => {
+  it('never empties a level whose Schema declares no property names', async () => {
     const result = await jsonRepair(
       '{ profile: { anything: 1 } }',
       { type: 'object', properties: { profile: { type: 'object' } } },
-      { additionalProperties: 'remove' }
+      { additionalProperties: false }
     )
     expect(result).toEqual({ profile: { anything: 1 } })
   })
@@ -203,10 +247,30 @@ describe('additionalProperties', () => {
       userSchema,
       {
         keyMatching: true,
-        additionalProperties: 'remove',
+        additionalProperties: false,
       }
     )
     expect(result).toEqual({ userName: 'Ada' })
+  })
+
+  it('given a Schema, it is the rule for keys the level does not declare', async () => {
+    const result = await jsonRepair(
+      '{ userName: "Ada", score: "12", level: None }',
+      userSchema,
+      { additionalProperties: { type: 'number' } }
+    )
+    expect(result).toEqual({ userName: 'Ada', score: 12, level: 'None' })
+  })
+
+  it('given a Schema, a value that breaks it is reported', async () => {
+    const result = await jsonRepairResult(
+      '{ userName: "Ada", score: "twelve" }',
+      userSchema,
+      { additionalProperties: { type: 'number' } }
+    )
+    expect(result.errors).toEqual([
+      { path: ['score'], message: 'expected number, got string' },
+    ])
   })
 })
 

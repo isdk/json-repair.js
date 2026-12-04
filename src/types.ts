@@ -64,16 +64,24 @@ export interface RepairOptions {
   coerceTypes?: boolean
 
   /**
-   * Defines how to handle properties not defined in the Schema.
+   * The JSON Schema keyword `additionalProperties`, given as the default for every level that
+   * does not state it itself. One keyword, one rule: a Schema that writes
+   * `additionalProperties: false` on a level needs no option for that level to obey it, and a
+   * level that writes its own outranks the default here.
    *
-   * - `'keep'` (default): Keeps these extra properties in the output.
-   * - `'remove'`: Drops them. Only applies at a level whose Schema declares `properties`;
-   *   a free-form level has no "extra" keys and is left untouched.
+   * - `true` (the default, and what JSON Schema assumes): keys the level does not declare are
+   *   kept in the output.
+   * - `false`: such keys are dropped, listed in {@link RepairResult.discarded} and flagged
+   *   `undeclared-keys-dropped`, so the value fits the Schema without content going missing.
+   * - a Schema (e.g. `{ type: 'string' }`): such keys are kept, and their values are coerced
+   *   and validated against that Schema - the way to describe a free-form map (`labels`,
+   *   `counts`) once instead of at every level.
    *
-   * This option is independent from the JSON Schema keyword `additionalProperties: false`,
-   * which is respected on its own when validating incoming keys.
+   * Dropping applies only at a level that declares `properties`. A level that declares none
+   * (`type: 'object'` alone, or no Schema at all) is free-form: it has no "extra" keys, and
+   * emptying it would destroy the answer rather than tighten it.
    */
-  additionalProperties?: 'keep' | 'remove'
+  additionalProperties?: boolean | object
 
   /**
    * Where a quoted value ends when the model left one of its quotes unescaped -
@@ -245,7 +253,8 @@ export type JSONPath = (string | number)[]
  * - Input shape: `markdown-fence`, `prose-prefix`, `trailing-chatter`,
  *   `implicit-structure`, `truncated-candidate`
  * - Decisions taken: `sibling-objects-merged`, `extra-fragments-dropped`,
- *   `duplicate-candidates`, `ambiguous-candidates`, `coerced-text-dropped` (a coercion gave up
+ *   `duplicate-candidates`, `ambiguous-candidates`, `undeclared-keys-dropped` (a key the
+ *   level's `additionalProperties` forbids), `coerced-text-dropped` (a coercion gave up
  *   the text around the value it kept)
  * - Content suspicions: `empty-required` (a `required` string field satisfied by `""` -
  *   schema-valid and information-free), `schema-echo-detected` (the model reproduced the
@@ -294,6 +303,11 @@ export type RepairFlag =
   | 'invalid-escape'
   /** A key the output never finished was dropped; its text is in `discarded`. */
   | 'dangling-dropped'
+  /**
+   * A key the level's effective `additionalProperties` forbids was dropped; its text is in
+   * `discarded` too, so a strict Schema does not silently eat what the model wrote.
+   */
+  | 'undeclared-keys-dropped'
   /** The parser stopped before the end of the region it was given. */
   | 'unparsed-tail'
   /**

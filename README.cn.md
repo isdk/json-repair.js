@@ -226,6 +226,8 @@ renderValidatorErrors(errors, 6)
 
 反方向同样成立：Schema 声明 `type: 'string'` 时 `12` 会被转成 `"12"`；并且文本取自文档原文而非解析后的数字，所以前导零不会丢失（`{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。
 
+某层级的 `additionalProperties` 为 `false` 时 —— 无论它是 Schema 自己写的，还是由 `RepairOptions.additionalProperties` 代所有未声明它的层级补上的 —— 该层级未声明的键会被从结果里写掉而不是留在里面，这样严格 Schema 得到的就是符合它的值。被写掉的内容列入 `discarded` 并带 `undeclared-keys-dropped` 标记；完全没有声明属性名的自由层级不会被清空。
+
 ### 转义是如何读取的
 
 转义是解码，不是猜测：
@@ -282,7 +284,7 @@ renderValidatorErrors(errors, 6)
 | --- | --- | --- |
 | `coerceTypes` | `true` | 按 Schema 声明的类型做强制转换：`"约 1,200.50 元"` → `1200.5`、`"yes"` → `true`、枚举内的 `"Processing!"` → `"processing"`、`type: 'string'` 下的 `12` → `"12"`（数字取自文档原文，故 `{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。强制转换舍掉值周围的文本时会标 `coerced-text-dropped`；那段文本读起来是一句话而非单位时，还会列入 `discarded`。 |
 | `keyMatching` | `false` | 把输入键名解析成 Schema 声明的属性名。`true` 忽略大小写和分隔符，`user_name`、`userName`、`USER NAME` 均匹配 `userName`；也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。开启 `true` 时它同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
-| `additionalProperties` | `'keep'` | `'remove'` 丢弃 Schema 未声明的键，且只在确实声明了 `properties` 的层级生效 —— 自由结构没有“多余键”的概念，保持原样。它与 JSON Schema 关键字 `additionalProperties: false` 互不影响，后者单独生效。 |
+| `additionalProperties` | `true` | 就是 JSON Schema 的同名关键字，作为所有未自行声明它的层级的默认值 —— 一个关键字，一条规则。`false` 丢弃该层级未声明的键，其文本列入 `discarded` 并带 `undeclared-keys-dropped` 标记；给一个 Schema（如 `{ type: 'string' }`）则成为这些未声明键的取值规则：保留其值，并按该 Schema 做类型转换与校验。层级自己声明的 `additionalProperties` 优先于默认值；未声明任何属性名的自由层级不会被清空。 |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'`：贪婪捕获在任意“键形状 + `:`”处结束，而不再只在 Schema 声明的键名处结束。代价是值更容易被截断，好处是一个破碎的值不会吞掉后面的一大片内容。 |
 | `locate` | `true` | 是否先在文本里定位 JSON（围栏、散文、多个片段）。`false` 则把整个字符串当成一个 JSON 文档——即 0.1.x 之前的行为。两种情况下，本来就能解析的输入都不会被重新定位。 |
 | `onMultiple` | `'best'` | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。 |
@@ -310,9 +312,15 @@ await jsonRepair('{ user_name: "Ada", user_age: "36" }', schema, {
 // { userName: 'Ada', userAge: 36 }
 
 await jsonRepair('{ userName: "Ada", reasoning: "让我想想…" }', schema, {
-  additionalProperties: 'remove',
+  additionalProperties: false,
 })
 // { userName: 'Ada' }
+
+// 一处声明，覆盖 Schema 未点名的一切键
+await jsonRepair('{ userName: "Ada", score: "12" }', schema, {
+  additionalProperties: { type: 'number' },
+})
+// { userName: 'Ada', score: 12 }
 
 const querySchema = {
   type: 'object',

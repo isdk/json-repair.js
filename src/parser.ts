@@ -553,8 +553,14 @@ export class RepairParser {
       try {
         const val = this.consumeValue()
         if (this.pos !== lastPos || (val !== undefined && val !== '')) {
-          if (this.isKeptProperty(parentPath, property)) {
+          if (this.walker.allowsProperty(parentPath, property)) {
             RepairParser.setOwn(obj, property, val)
+          } else {
+            // The level's `additionalProperties` forbids keys it does not declare, so the
+            // member does not belong in the answer. Dropping it is what makes the value fit
+            // the Schema; its text is listed and flagged, so the key is gone but not quietly.
+            this.dropped.push(this.input.slice(lastPos, this.pos).trim())
+            this.readFlags.add('undeclared-keys-dropped')
           }
         }
       } finally {
@@ -584,19 +590,6 @@ export class RepairParser {
     }
     if (hasBraces && this.peek() === '}') this.consumeChar('}')
     return obj
-  }
-
-  /**
-   * Whether a property belongs in the output, according to `RepairOptions.additionalProperties`.
-   *
-   * `'remove'` only drops keys at a level whose Schema declares property names: a level
-   * that is free-form (`type: 'object'` without `properties`, or no Schema at all) has no
-   * notion of an "extra" key, so dropping everything there would be destructive.
-   */
-  private isKeptProperty(parent: JSONPath, property: string): boolean {
-    if (this.options.additionalProperties !== 'remove') return true
-    if (!this.walker.hasDeclaredProperties(parent)) return true
-    return this.walker.isDeclaredProperty(parent, property)
   }
 
   /**

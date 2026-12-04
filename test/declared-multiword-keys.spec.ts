@@ -158,13 +158,13 @@ describe('unquoted key containing a space, declared by the Schema', () => {
     expect(parser.parse(`{ p q: second }`)).toEqual({ 'p q': 'second' })
   })
 
-  it('is not sensitive to additionalProperties: remove', async () => {
+  it('is not sensitive to additionalProperties: false', async () => {
     expect(
       await jsonRepair(
         `{ Capital: Berlin, Official language: Italian }`,
         countrySchema,
         {
-          additionalProperties: 'remove',
+          additionalProperties: false,
         }
       )
     ).toEqual(expected)

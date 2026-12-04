@@ -225,6 +225,10 @@ export class SchemaWalker {
   /**
    * Retrieves the sub-schema for a given JSON path.
    *
+   * A key the Schema does not name is described by the level's effective
+   * `additionalProperties`, when that is a Schema itself - which is how one declaration covers
+   * a whole free-form map.
+   *
    * @param path - The path to navigate to.
    * @returns The sub-schema at the specified path, or undefined if not found.
    */
@@ -233,7 +237,7 @@ export class SchemaWalker {
     for (const segment of path) {
       if (!current) return undefined
       if (current.type === 'object' || current.properties) {
-        current = current.properties?.[segment] || current.additionalProperties
+        current = current.properties?.[segment] ?? this.valueSchemaOf(current)
       } else if (current.type === 'array' || current.items) {
         current = Array.isArray(current.items)
           ? current.items[segment as number] || current.additionalItems
@@ -246,6 +250,37 @@ export class SchemaWalker {
       }
     }
     return current
+  }
+
+  /**
+   * The `additionalProperties` value that applies at `path`: what the Schema says there, or
+   * what {@link RepairOptions.additionalProperties} says for every level that does not.
+   *
+   * Neither speaking means the JSON Schema default: any value is allowed.
+   */
+  additionalPropertiesAt(path: JSONPath): unknown {
+    return this.effectiveAdditionalProperties(this.getSchemaForPath(path))
+  }
+
+  /**
+   * The keyword value that governs the children of a Schema node - the node's own if it states
+   * one, the option's otherwise, and JSON Schema's own assumption (`true`) when neither does.
+   */
+  private effectiveAdditionalProperties(node: any): unknown {
+    const own = node?.additionalProperties
+    return own !== undefined ? own : (this.options.additionalProperties ?? true)
+  }
+
+  /**
+   * The sub-schema one of those children gets when the node names no property for it, or
+   * `undefined` when the effective keyword names none (`true`, `false`).
+   *
+   * This is what lets one Schema describe a whole free-form map: the value of an undeclared
+   * key is coerced and validated against it, exactly as a declared property's value is.
+   */
+  private valueSchemaOf(node: any): any {
+    const value = this.effectiveAdditionalProperties(node)
+    return typeof value === 'object' && value !== null ? value : undefined
   }
 
   /**
@@ -264,13 +299,22 @@ export class SchemaWalker {
 
     if (schema.type && schema.type !== 'object') return false
 
-    if (schema.properties) {
-      if (this.matchProperty(path, key) !== null) return true
-      return schema.additionalProperties !== false
-    }
+    return this.allowsProperty(path, key)
+  }
 
-    // If it's an object but no properties defined, check additionalProperties
-    return schema.additionalProperties !== false
+  /**
+   * Whether the level at `path` may hold `key` at all: it is declared there, or the effective
+   * {@link additionalPropertiesAt} allows keys the Schema does not name.
+   *
+   * A level that declares no property names is free-form: none of its keys is an "extra" one,
+   * so `additionalProperties: false` never empties it. That is the one place the repair reads
+   * the keyword more loosely than strict JSON Schema does, and it is deliberate - emptying a
+   * `labels` or `metadata` map is destroying the answer, not tightening it.
+   */
+  allowsProperty(path: JSONPath, key: string): boolean {
+    if (this.matchProperty(path, key) !== null) return true
+    if (this.additionalPropertiesAt(path) !== false) return true
+    return !this.hasDeclaredProperties(path)
   }
 
   /**
@@ -358,7 +402,8 @@ export class SchemaWalker {
    */
   getExpectedTypes(path: JSONPath, key: string): string[] {
     const parentSchema = this.getSchemaForPath(path)
-    const propSchema = parentSchema?.properties?.[key]
+    const propSchema =
+      parentSchema?.properties?.[key] ?? this.valueSchemaOf(parentSchema)
     if (!propSchema) return []
 
     if (Array.isArray(propSchema.type)) return propSchema.type

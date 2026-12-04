@@ -203,7 +203,7 @@ know — an answer that is well formed and wrong.
 A retry cannot see a placeholder either. `"name": ""` satisfies the Schema, and a model asked to
 fix an error it does not have writes the placeholder again, so the repair names it:
 `empty-required` (a required string left empty), `schema-echo-detected` (the Schema copied back as the answer, even when the copy
-parses perfectly), `ambiguous-candidates` (two fragments that fit equally well), `coerced-text-dropped` (a coercion kept part of a value and gave up the text around it). Every decision the
+parses perfectly), `ambiguous-candidates` (two fragments that fit equally well), `coerced-text-dropped` (a coercion kept part of a value and gave up the text around it), `undeclared-keys-dropped` (a key the level's `additionalProperties` forbids was dropped, with its text in `discarded`). Every decision the
 repair made is in `flags` — the full list is `RepairFlag` in the API docs — so accepting,
 retrying or escalating is a decision made on evidence, not on "it parsed".
 
@@ -272,6 +272,12 @@ A declared `type: 'string'` is honoured in the other direction too: `12` becomes
 because the text comes from the document rather than the parsed number, a leading zero
 survives (`{ id: 01234 }` → `"01234"`). `null` and structures are never stringified.
 
+A level whose `additionalProperties` is `false` — the Schema writing it or
+`RepairOptions.additionalProperties` supplying it for every level that does not — has its
+undeclared keys written out of the answer instead of kept in it, so a strict Schema yields a
+value that satisfies it. What went is listed in `discarded` and flagged
+`undeclared-keys-dropped`; a level that declares no property names at all is never emptied.
+
 ### How Escapes Are Read
 
 Escapes are decoded, not guessed:
@@ -331,7 +337,7 @@ escape (`"\xg"`, `"\uZZ"`) decodes nothing in every setting and is left exactly 
 | --- | --- | --- |
 | `coerceTypes` | `true` | Converts a value to the type the Schema declares: `"Approx. 1,200.50 USD"` → `1200.5`, `"yes"` → `true`, `"Processing!"` → `"processing"` when the enum says so, `12` → `"12"` under `type: 'string'` (the digits come from the document, so `{ id: 01234 }` → `"01234"`). `null` and structures are never stringified. A coercion that gives up text around the value it keeps flags `coerced-text-dropped`; text long enough to read as a sentence, rather than as a unit, is listed in `discarded` too. |
 | `keyMatching` | `false` | Resolves incoming keys to the names the Schema declares. `true` ignores case and separators, so `user_name`, `userName` and `USER NAME` all match `userName`; a function `(key, properties) => string \| undefined` decides itself (`undefined` keeps the key as it is). A match renames the key in the output, which also re-enables coercion for that subtree. With `true` it also decides where greedy capture stops: `user_name:` ends a value when the Schema declares `userName`. |
-| `additionalProperties` | `'keep'` | `'remove'` drops keys the Schema does not declare. Applied only at levels that do declare `properties` — a free-form level has no “extra” keys and is left untouched. Independent of the JSON Schema keyword `additionalProperties: false`, which is honoured on its own. |
+| `additionalProperties` | `true` | The JSON Schema keyword, supplied as the default for every level that does not state it itself — one keyword, one rule. `false` drops keys a level does not declare, lists them in `discarded` and flags `undeclared-keys-dropped`; a Schema (`{ type: 'string' }`) keeps those keys and describes their values, which are then coerced and validated against it. A level that states its own `additionalProperties` outranks the default, and a level that declares no property names is never emptied. |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'` ends greedy capture at any key-shaped token instead of only at declared Schema keys: less risk of one broken value swallowing the rest of the document, at the cost of cutting values short. |
 | `locate` | `true` | Whether to look for the JSON inside the text first (fences, prose, several fragments). `false` treats the whole string as one JSON document - the behaviour up to 0.1.x. Input that already parses is never relocated either way. |
 | `onMultiple` | `'best'` | How to choose when the text holds more than one fragment: `'best'` ranks them by how well they fit the Schema and takes the winner (ties go to the last fragment, reported as `ambiguous-candidates`); `'last'` / `'first'` ignore the ranking; `'throw'` rejects the input and lists the fragments with their scores. |
@@ -359,9 +365,15 @@ await jsonRepair('{ user_name: "Ada", user_age: "36" }', schema, {
 // { userName: 'Ada', userAge: 36 }
 
 await jsonRepair('{ userName: "Ada", reasoning: "let me think…" }', schema, {
-  additionalProperties: 'remove',
+  additionalProperties: false,
 })
 // { userName: 'Ada' }
+
+// one declaration covers every key the Schema does not name
+await jsonRepair('{ userName: "Ada", score: "12" }', schema, {
+  additionalProperties: { type: 'number' },
+})
+// { userName: 'Ada', score: 12 }
 
 const querySchema = {
   type: 'object',
