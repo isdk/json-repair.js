@@ -64,20 +64,21 @@ describe('package.json', () => {
     expect(pkg.homepage).toBe('https://github.com/isdk/json-repair.js')
   })
 
-  it('keeps the generated docs in the repository, out of the package', () => {
-    // `docs/` is generated - `clean` deletes it and `build` writes it again - and it is
-    // committed on purpose, because the repository is where a reader of the source looks up an
-    // option. Listed in `.gitignore`, `git status` goes blind to the new type page every added
-    // option brings and only `git add -f` lets it in, so the pages a release generated went
-    // missing. Being tracked is right; being packed is not (see `files` above).
+  it('ignores the generated docs, and force-adds them to the repository anyway', () => {
+    // The pair goes together and is deliberate. `.gitignore` says `docs/` is typedoc output -
+    // derivable, not something to hand-edit - while the pages are committed anyway, because the
+    // repository is where a reader looks an option up. Only `git add -f` gets an ignored,
+    // generated file in, which is what the release script does for the new type page every
+    // added option brings.
     const ignored = readFileSync(
       new URL('../.gitignore', import.meta.url),
       'utf8'
     )
       .split('\n')
       .map((line) => line.trim())
-    expect(ignored).not.toContain('docs')
-    expect(ignored).not.toContain('docs/')
+    expect(ignored).toContain('docs/')
+    expect(pkg.scripts.release).toContain('git add -f docs')
+    // And they stay out of the package: a consumer resolves types from `dist/index.d.ts`.
     expect(pkg.files).not.toContain('docs')
   })
 
