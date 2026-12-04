@@ -8,7 +8,7 @@
 
 > **compareScores**(`a`, `b`): `number`
 
-Defined in: [score.ts:154](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/score.ts#L154)
+Defined in: [score.ts:154](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/score.ts#L154)
 
 Compare two scores the way [RepairOptions.onMultiple](../interfaces/RepairOptions.md#onmultiple) promises: fewer errors first, then
 more `required` fields with real values, then more declared fields, then fewer keys that are

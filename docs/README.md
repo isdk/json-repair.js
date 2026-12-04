@@ -213,7 +213,7 @@ A retry cannot see a placeholder either. `"name": ""` satisfies the Schema, and 
 fix an error it does not have writes the placeholder again, so the repair names it:
 `empty-required` (a required string left empty), `schema-echo-detected` (the Schema copied back as the answer, even when the copy
 parses perfectly), `ambiguous-candidates` (two fragments that fit equally well), `coerced-text-dropped` (a coercion kept part of a value and gave up the text around it), `undeclared-keys-dropped` (a key the level's `additionalProperties` forbids was dropped, with its text in `discarded`). Every decision the
-repair made is in `flags` — the full list is `RepairFlag` in the API docs — so accepting,
+repair made is in `flags` — the full list is [`RepairFlag`](https://github.com/isdk/json-repair.js/blob/main/docs/type-aliases/RepairFlag.md) in the API docs — so accepting,
 retrying or escalating is a decision made on evidence, not on "it parsed".
 
 ## 🧭 How Property Boundaries Are Detected

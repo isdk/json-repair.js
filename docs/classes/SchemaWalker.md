@@ -6,7 +6,7 @@
 
 # Class: SchemaWalker
 
-Defined in: [walker/schema-walker.ts:25](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L25)
+Defined in: [walker/schema-walker.ts:25](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L25)
 
 Navigates through a JSON Schema based on a JSON Path.
 Handles $ref resolution and provides type information for specific paths.
@@ -23,7 +23,7 @@ inside one of them is still seen at the level it describes.
 
 > **get** **keyMatching**(): [`ResolvedKeyMatching`](../interfaces/ResolvedKeyMatching.md)
 
-Defined in: [walker/schema-walker.ts:453](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L453)
+Defined in: [walker/schema-walker.ts:453](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L453)
 
 The resolved `options.keyMatching` this walker was built with - the one place the option is
 read. The parser asks for it rather than reading the option itself: `keyMatching` describes
@@ -43,7 +43,7 @@ Cached: it does not change while this walker lives.
 
 > **additionalPropertiesAt**(`path`): `unknown`
 
-Defined in: [walker/schema-walker.ts:273](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L273)
+Defined in: [walker/schema-walker.ts:273](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L273)
 
 The `additionalProperties` value that applies at `path`: what the Schema says there, or
 what [RepairOptions.additionalProperties](../interfaces/RepairOptions.md#additionalproperties) says for every level that does not.
@@ -66,7 +66,7 @@ Neither speaking means the JSON Schema default: any value is allowed.
 
 > **allowsProperty**(`path`, `key`): `boolean`
 
-Defined in: [walker/schema-walker.ts:391](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L391)
+Defined in: [walker/schema-walker.ts:391](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L391)
 
 Whether the level at `path` may hold `key` at all: it is declared there, or the effective
 [additionalPropertiesAt](#additionalpropertiesat) allows keys the Schema does not name.
@@ -96,7 +96,7 @@ the keyword more loosely than strict JSON Schema does, and it is deliberate - em
 
 > **declaredPropertyNames**(`path`): `string`[]
 
-Defined in: [walker/schema-walker.ts:462](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L462)
+Defined in: [walker/schema-walker.ts:462](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L462)
 
 The property names the Schema declares at `path` (empty when the level is free-form).
 
@@ -116,7 +116,7 @@ The property names the Schema declares at `path` (empty when the level is free-f
 
 > **getExpectedTypes**(`path`, `key`): `string`[]
 
-Defined in: [walker/schema-walker.ts:502](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L502)
+Defined in: [walker/schema-walker.ts:502](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L502)
 
 Gets the expected types for a specific property at a given path.
 
@@ -146,7 +146,7 @@ An array of expected type strings (e.g., ["string", "number"]).
 
 > **getSchemaForPath**(`path`): `any`
 
-Defined in: [walker/schema-walker.ts:240](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L240)
+Defined in: [walker/schema-walker.ts:240](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L240)
 
 Retrieves the sub-schema for a given JSON path.
 
@@ -174,7 +174,7 @@ The sub-schema at the specified path, or undefined if not found.
 
 > **hasDeclaredProperties**(`path`): `boolean`
 
-Defined in: [walker/schema-walker.ts:490](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L490)
+Defined in: [walker/schema-walker.ts:490](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L490)
 
 Whether the Schema at the given path declares any property names at all.
 Used to decide whether key matching can be strict or has to stay lenient.
@@ -199,7 +199,7 @@ The current parent path.
 
 > **hasKeyPatterns**(`path`): `boolean`
 
-Defined in: [walker/schema-walker.ts:334](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L334)
+Defined in: [walker/schema-walker.ts:334](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L334)
 
 Whether the level at `path` describes keys by shape at all.
 
@@ -219,7 +219,7 @@ Whether the level at `path` describes keys by shape at all.
 
 > **isDeclaredProperty**(`path`, `key`): `boolean`
 
-Defined in: [walker/schema-walker.ts:474](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L474)
+Defined in: [walker/schema-walker.ts:474](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L474)
 
 Whether a property name is explicitly declared in the Schema at the given path.
 
@@ -249,7 +249,7 @@ True only when `key` appears in the Schema `properties` of that path.
 
 > **isValidProperty**(`path`, `key`): `boolean`
 
-Defined in: [walker/schema-walker.ts:370](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L370)
+Defined in: [walker/schema-walker.ts:370](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L370)
 
 Determines if a property key is valid for the given path according to the Schema.
 
@@ -279,7 +279,7 @@ True if the property is defined in the Schema or allowed by additionalProperties
 
 > **matchesKeyPattern**(`path`, `key`): `boolean`
 
-Defined in: [walker/schema-walker.ts:325](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L325)
+Defined in: [walker/schema-walker.ts:325](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L325)
 
 Whether a `patternProperties` entry at `path` covers `key`, so it is not an extra one.
 
@@ -307,7 +307,7 @@ read the guard is no reason to call the document's key extra (and drop it under
 
 > **matchProperty**(`path`, `key`): `string` \| `null`
 
-Defined in: [walker/schema-walker.ts:415](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L415)
+Defined in: [walker/schema-walker.ts:415](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L415)
 
 Resolves an incoming property name to the name declared by the Schema at `path`.
 
@@ -346,7 +346,7 @@ The canonical Schema property name, or `null` when nothing matches.
 
 > **patternSchemaFor**(`path`, `key`): `any`
 
-Defined in: [walker/schema-walker.ts:305](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L305)
+Defined in: [walker/schema-walker.ts:305](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L305)
 
 The `patternProperties` Schema that names `key` at `path` - the first pattern it matches.
 
@@ -374,7 +374,7 @@ key belongs here.
 
 > `static` **create**(`schema`, `options?`): `Promise`\<`SchemaWalker`\>
 
-Defined in: [walker/schema-walker.ts:50](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/walker/schema-walker.ts#L50)
+Defined in: [walker/schema-walker.ts:50](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/walker/schema-walker.ts#L50)
 
 Static factory method to create a SchemaWalker instance.
 Asynchronously dereferences the provided JSON Schema, then flattens its combinators.

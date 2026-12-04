@@ -8,7 +8,7 @@
 
 > **validateValue**(`value`, `walker`): [`ValidationError`](../interfaces/ValidationError.md)[]
 
-Defined in: [validate.ts:26](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/validate.ts#L26)
+Defined in: [validate.ts:26](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/validate.ts#L26)
 
 A small JSON Schema validator, kept inside this package on purpose: the repair already
 knows the Schema through `SchemaWalker`, and the two things a caller needs after a repair

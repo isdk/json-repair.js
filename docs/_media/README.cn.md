@@ -193,7 +193,7 @@ renderValidatorErrors(errors, 6)
 
 重试也看不见占位符。`"name": ""` 满足 schema，让模型去修一个它并不存在的错误，它只会再写一遍，
 所以修复过程自己会点名：`empty-required`（必填字符串留空）、`schema-echo-detected`（把 schema 原样抄回来当答案，抄得完全合法也会点名）、
-`ambiguous-candidates`（两个片段同样合规）、`coerced-text-dropped`（强制转换保留了值的一部分，舍掉了它周围的文本）。修复过程做过的每个决定都在 `flags` 里（完整列表见 API 文档的 `RepairFlag`），
+`ambiguous-candidates`（两个片段同样合规）、`coerced-text-dropped`（强制转换保留了值的一部分，舍掉了它周围的文本）。修复过程做过的每个决定都在 `flags` 里（完整列表见 [API 文档](https://github.com/isdk/json-repair.js/blob/main/docs/type-aliases/RepairFlag.md) 里的 `RepairFlag`），
 因此接受、重试还是换更大的模型，是依据证据决定，而不是因为“它解析成功了”。
 
 ## 🧭 属性边界是如何判定的
