@@ -86,7 +86,6 @@
   },
   "files": [
     "dist",
-    "docs",
     "README.cn.md",
     "CHANGELOG.md",
     "LICENSE-MIT"

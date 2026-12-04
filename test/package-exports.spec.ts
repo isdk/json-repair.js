@@ -35,7 +35,6 @@ describe('package.json', () => {
   it('publishes the built surface and the READMEs, nothing else', () => {
     expect(pkg.files).toEqual([
       'dist',
-      'docs',
       'README.cn.md',
       'CHANGELOG.md',
       'LICENSE-MIT',
@@ -46,28 +45,31 @@ describe('package.json', () => {
     // go to the repository to find out what changed.
     for (const unwanted of ['coverage', 'src', 'test', 'example'])
       expect(pkg.files).not.toContain(unwanted)
+    // `docs/` is generated markdown for whoever reads the repository. A consumer resolves types
+    // from `dist/index.d.ts`, so shipping the same pages again only makes the tarball four
+    // times bigger and gives an editor a second, older copy of the API to read.
+    expect(pkg.files).not.toContain('docs')
   })
 
-  it('names one repository, so the release notes link somewhere', () => {
-    // `commit-and-tag-version` builds every CHANGELOG link from the repository URL. The
-    // shorthand string form ("https://github.com/user/repo") is not the one it parses, and a
-    // URL it cannot read produced links like `https://github.com///commit/<sha>` - a changelog
-    // of dead links, one per change, from 0.1.1 to 0.2.0.
+  it('names one repository, and points at the issue tracker', () => {
+    // Both fields had been wrong: `bugs` pointed at a user called `@isdk` (404), and
+    // `repository` was absent from the file after a tool edited it. This is npm's own metadata -
+    // the package page links to it - and it is separate from what the release tool manages for
+    // changelog links; see the `release.links` assertion below.
     expect(pkg.repository).toEqual({
       type: 'git',
       url: 'git+https://github.com/isdk/json-repair.js.git',
     })
-    // The issue tracker is a different URL from the repository: the scoped name written into it
-    // pointed at a user called `@isdk` and 404ed.
     expect(pkg.bugs).toBe('https://github.com/isdk/json-repair.js/issues')
     expect(pkg.homepage).toBe('https://github.com/isdk/json-repair.js')
   })
 
-  it('tracks the generated API docs it publishes', () => {
-    // `docs/` is generated - `clean` deletes it and `build` writes it again - and it is also
-    // published and tracked. Listed in `.gitignore`, `git status` goes blind to the new type
-    // page every added option brings, and only `git add -f` lets it in: 0.2.0 shipped API docs
-    // with no page for an option the release had just made.
+  it('keeps the generated docs in the repository, out of the package', () => {
+    // `docs/` is generated - `clean` deletes it and `build` writes it again - and it is
+    // committed on purpose, because the repository is where a reader of the source looks up an
+    // option. Listed in `.gitignore`, `git status` goes blind to the new type page every added
+    // option brings and only `git add -f` lets it in, so the pages a release generated went
+    // missing. Being tracked is right; being packed is not (see `files` above).
     const ignored = readFileSync(
       new URL('../.gitignore', import.meta.url),
       'utf8'
@@ -76,6 +78,7 @@ describe('package.json', () => {
       .map((line) => line.trim())
     expect(ignored).not.toContain('docs')
     expect(ignored).not.toContain('docs/')
+    expect(pkg.files).not.toContain('docs')
   })
 
   it('repairs the changelog links the release tool writes', () => {
