@@ -3,8 +3,22 @@ import { cloneDeep } from 'lodash-es'
 import { JSONPath, RepairOptions } from '../types.js'
 
 /**
+ * What one flatten pass shares: every Schema node it has already built, and every branch it has
+ * already applied to a node. Both exist for the same reason - a `$ref` to an ancestor turns the
+ * Schema into a graph, and a graph has to be walked, not followed forever.
+ */
+type FlattenContext = {
+  nodes: Map<any, any>
+  merged: Map<any, Set<any>>
+}
+
+/**
  * Navigates through a JSON Schema based on a JSON Path.
  * Handles $ref resolution and provides type information for specific paths.
+ *
+ * Before it is walked, the Schema is also flattened over the keywords that describe the same
+ * value from another angle - `allOf`, `anyOf` and `oneOf` - so a type or a property declared
+ * inside one of them is still seen at the level it describes.
  */
 export class SchemaWalker {
   private dereferencedSchema: any
@@ -18,10 +32,11 @@ export class SchemaWalker {
 
   /**
    * Static factory method to create a SchemaWalker instance.
-   * Asynchronously dereferences the provided JSON Schema.
+   * Asynchronously dereferences the provided JSON Schema, then flattens its combinators.
    *
    * The Schema is dereferenced on a deep copy: `$RefParser.dereference()` replaces every
-   * `$ref` in place, which would otherwise rewrite the object the caller passed in.
+   * `$ref` in place, which would otherwise rewrite the object the caller passed in. Both
+   * that copy and the flattening stay inside the walker.
    *
    * @param schema - The JSON Schema object to walk.
    * @param options - Repair options that concern the Schema itself (`keyMatching`).
@@ -35,7 +50,176 @@ export class SchemaWalker {
       return new SchemaWalker({}, options)
     }
     const dereferenced = await dereference(cloneDeep(schema))
-    return new SchemaWalker(dereferenced, options)
+    return new SchemaWalker(SchemaWalker.flatten(dereferenced), options)
+  }
+
+  /** Keywords that describe the value at a level instead of a deeper one. */
+  private static readonly COMBINATORS: string[] = ['allOf', 'anyOf', 'oneOf']
+
+  /** Keywords whose value is a map of name to sub-schema. */
+  private static readonly SCHEMA_MAPS: string[] = [
+    'properties',
+    'patternProperties',
+    '$defs',
+    'definitions',
+  ]
+
+  /** Keywords whose value is a sub-schema, or a list of them. */
+  private static readonly SCHEMA_NODES: string[] = [
+    'items',
+    'additionalItems',
+    'additionalProperties',
+    'contains',
+    'not',
+    'propertyNames',
+  ]
+
+  /**
+   * What an `anyOf` / `oneOf` branch may add to the level it describes.
+   *
+   * A branch that applies only sometimes can still say what the value may be (`type`), which
+   * names the level may hold (`properties`), what a list holds (`items`) and which values are
+   * listed (`enum`) - folding those in is what lets the walker navigate and coerce a Schema
+   * built out of branches. A branch's own constraints (`pattern`, `required`, the bounds) say
+   * something about that branch alone, so they are left where they are rather than merged into
+   * a level that may be using a different branch.
+   */
+  private static readonly SHARED_KEYWORDS: string[] = [
+    'type',
+    'properties',
+    'patternProperties',
+    'items',
+    'additionalItems',
+    'enum',
+  ]
+
+  /**
+   * Folds `allOf` / `anyOf` / `oneOf` into the level they describe.
+   *
+   * Without this the node the walker hands back for a path is `{ anyOf: [{ type: 'string' }] }`:
+   * `type` is missing, so `coerceValue()` leaves the scalar exactly as the document wrote it and
+   * `validateValue()` finds nothing to complain about - the same value coerces under
+   * `{ type: 'string' }` and not under a branch that says the same thing.
+   *
+   * - `allOf`: every branch applies, so a branch merges into the level completely, its
+   *   constraints included.
+   * - `anyOf` / `oneOf`: one branch applies, so only {@link SHARED_KEYWORDS} merge.
+   *
+   * Where a level and a branch say different things about one thing, the types are listed
+   * together (`type: ['string', 'number']`) - the Schema allows either, so a value that already
+   * reads as one of them is left alone and only a value that matches none gets coerced.
+   *
+   * The pass runs once per Schema and keeps a recursive Schema cyclic instead of endless:
+   * a node already seen is reused, and a branch is never merged into a node twice.
+   */
+  private static flatten(schema: any): any {
+    return SchemaWalker.flattenNode(schema, {
+      nodes: new Map(),
+      merged: new Map(),
+    })
+  }
+
+  /** The sub-schemas held by a map keyword (`properties`, `$defs`, ...). */
+  private static flattenMap(map: any, context: FlattenContext): any {
+    if (!map || typeof map !== 'object') return map
+    const flat: any = {}
+    for (const [name, value] of Object.entries(map))
+      flat[name] = SchemaWalker.flattenNode(value, context)
+    return flat
+  }
+
+  /**
+   * The flattened form of one Schema node: its own keywords, its sub-schemas flattened below
+   * them, and its branches applied. `const`, `enum` and `default` hold data rather than
+   * sub-schemas, so they are copied and never walked - a document's own value may well contain
+   * the word `allOf`.
+   */
+  private static flattenNode(node: any, context: FlattenContext): any {
+    if (!node || typeof node !== 'object') return node
+    const seen = context.nodes.get(node)
+    if (seen) return seen
+
+    const flat: any = {}
+    context.nodes.set(node, flat)
+
+    for (const [keyword, value] of Object.entries(node)) {
+      if (SchemaWalker.COMBINATORS.includes(keyword)) continue
+      if (SchemaWalker.SCHEMA_MAPS.includes(keyword))
+        flat[keyword] = SchemaWalker.flattenMap(value, context)
+      else if (SchemaWalker.SCHEMA_NODES.includes(keyword))
+        flat[keyword] = Array.isArray(value)
+          ? value.map((item) => SchemaWalker.flattenNode(item, context))
+          : SchemaWalker.flattenNode(value, context)
+      // Everything else is data or a constraint on the value: `const`, `enum`, `default`,
+      // `pattern`, the bounds. Copied as written, never walked.
+      else flat[keyword] = value
+    }
+
+    for (const keyword of SchemaWalker.COMBINATORS) {
+      const branches = node[keyword]
+      if (!Array.isArray(branches)) continue
+      const every = keyword === 'allOf'
+      for (const branch of branches) {
+        const flatBranch = SchemaWalker.flattenNode(branch, context)
+        if (flatBranch && typeof flatBranch === 'object')
+          SchemaWalker.mergeInto(flat, flatBranch, every, context)
+      }
+    }
+
+    return flat
+  }
+
+  /**
+   * Applies one branch to the level it describes: `every` when the branch always applies
+   * (`allOf`), `one` when it applies only if chosen (`anyOf` / `oneOf`).
+   */
+  private static mergeInto(
+    target: any,
+    branch: any,
+    every: boolean,
+    context: FlattenContext
+  ): void {
+    let done = context.merged.get(target)
+    if (!done) {
+      done = new Set()
+      context.merged.set(target, done)
+    }
+    if (done.has(branch)) return
+    done.add(branch)
+
+    for (const [keyword, value] of Object.entries(branch)) {
+      if (!every && !SchemaWalker.SHARED_KEYWORDS.includes(keyword)) continue
+
+      if (keyword === 'type') {
+        const types = SchemaWalker.unique(target.type, value)
+        target.type = types.length === 1 ? types[0] : types
+      } else if (keyword === 'enum') {
+        target.enum = SchemaWalker.unique(target.enum, value)
+      } else if (keyword === 'required') {
+        // A name every branch requires is required; one that only some branches require is not.
+        if (every) target.required = SchemaWalker.unique(target.required, value)
+      } else if (keyword === 'properties' || keyword === 'patternProperties') {
+        const mine = (target[keyword] ??= {})
+        for (const [name, sub] of Object.entries(
+          value as Record<string, any>
+        )) {
+          if (!mine[name]) mine[name] = sub
+          else SchemaWalker.mergeInto(mine[name], sub, every, context)
+        }
+      } else if (!(keyword in target)) {
+        // The level says it itself; a branch only fills a gap.
+        target[keyword] = value
+      }
+    }
+  }
+
+  /** The two lists together, without repeating what both already say. */
+  private static unique(a: any, b: any): any[] {
+    const values = Array.isArray(a) ? a : a === undefined ? [] : [a]
+    for (const value of Array.isArray(b) ? b : b === undefined ? [] : [b]) {
+      if (!values.includes(value)) values.push(value)
+    }
+    return values
   }
 
   /**

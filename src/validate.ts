@@ -12,8 +12,14 @@ import type { JSONPath, ValidationError } from './types.js'
  * (including `integer` and unions), `required`, `properties`, `additionalProperties: false`,
  * `items`, `enum`, `const`, `pattern`, `format` for dates and times, numeric bounds, string
  * length and array length. Unknown keywords are ignored, and so is everything below a Schema
- * that says nothing - notably `anyOf` / `oneOf` / `allOf` are not evaluated, so a Schema built
- * out of them reports no errors and the fragment ranking falls back to coverage alone.
+ * that says nothing.
+ *
+ * `allOf` / `anyOf` / `oneOf` are read where they describe the level - `SchemaWalker` folds
+ * their types, declared names, `items` and listed values into it before this validator sees it,
+ * and every `allOf` branch contributes its constraints. What is still not evaluated is what
+ * belongs to one branch of an `anyOf` / `oneOf` (`pattern`, the bounds, `required`) and
+ * `if` / `then` / `else`: a constraint that only one alternative makes is not a constraint on
+ * the value, and reporting it would be reporting an error the Schema does not make.
  */
 export function validateValue(
   value: any,
