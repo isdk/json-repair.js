@@ -278,6 +278,16 @@ undeclared keys written out of the answer instead of kept in it, so a strict Sch
 value that satisfies it. What went is listed in `discarded` and flagged
 `undeclared-keys-dropped`; a level that declares no property names at all is never emptied.
 
+`patternProperties` describes keys by shape instead of by name, and the repair reads it as the
+declaration it is: the value of a key a pattern covers is coerced and validated against the
+Schema behind that pattern, a covered key is not an extra one for `additionalProperties`, and a
+matching key anchors a value the way a declared name does. A level whose only declaration is
+`patternProperties` is therefore not free-form — `additionalProperties: false` there does drop
+the keys no pattern covers. A pattern the host engine cannot compile (`(?i)` flags come from
+another dialect) is not held against the document: it covers every key and describes none. Where
+two patterns match one key, the first describes its value - reading one value through several
+Schemas at once is not something this validator does.
+
 ### How Escapes Are Read
 
 Escapes are decoded, not guessed:

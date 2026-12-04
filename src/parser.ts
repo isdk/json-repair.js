@@ -488,14 +488,19 @@ export class RepairParser {
   /**
    * Whether the Schema describes an object at the current path.
    *
-   * `SchemaWalker` navigates on `type === 'object' || properties`, so implicit-object
-   * detection has to use the same rule: a level that declares `properties` (or a
-   * `type: ['object', ...]` union) is an object even when it never spells out `type`.
+   * `SchemaWalker` navigates on `type === 'object' || properties || patternProperties`, so
+   * implicit-object detection has to use the same rule: a level that declares `properties`
+   * or key shapes (or a `type: ['object', ...]` union) is an object even when it never spells
+   * out `type`.
    */
   private static declaresObject(schema: any): boolean {
     if (!schema) return false
     if (Array.isArray(schema.type)) return schema.type.includes('object')
-    return schema.type === 'object' || !!schema.properties
+    return (
+      schema.type === 'object' ||
+      !!schema.properties ||
+      !!schema.patternProperties
+    )
   }
 
   /**
@@ -1069,7 +1074,11 @@ export class RepairParser {
     if (mode === 'structural') return true
     if (this.options.stringCaptureStrategy === 'conservative') return true
     if (this.walker.hasDeclaredProperties(parent)) {
-      return this.walker.matchProperty(parent, key) !== null
+      // A key the level describes by shape is as much an anchor as one it names.
+      return (
+        this.walker.matchProperty(parent, key) !== null ||
+        this.walker.patternSchemaFor(parent, key) !== undefined
+      )
     }
     return this.walker.isValidProperty(parent, key)
   }

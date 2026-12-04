@@ -1,5 +1,6 @@
 import { dereference } from '@apidevtools/json-schema-ref-parser'
 import { cloneDeep } from 'lodash-es'
+import { BoundedCache, PATTERN_CACHE_MAX } from '../cache.js'
 import { JSONPath, RepairOptions } from '../types.js'
 
 /**
@@ -225,9 +226,9 @@ export class SchemaWalker {
   /**
    * Retrieves the sub-schema for a given JSON path.
    *
-   * A key the Schema does not name is described by the level's effective
-   * `additionalProperties`, when that is a Schema itself - which is how one declaration covers
-   * a whole free-form map.
+   * A key the Schema does not name is described by a `patternProperties` entry that matches it,
+   * or by the level's effective `additionalProperties` when that is a Schema itself - which is
+   * how one declaration covers a whole free-form map.
    *
    * @param path - The path to navigate to.
    * @returns The sub-schema at the specified path, or undefined if not found.
@@ -236,8 +237,15 @@ export class SchemaWalker {
     let current = this.dereferencedSchema
     for (const segment of path) {
       if (!current) return undefined
-      if (current.type === 'object' || current.properties) {
-        current = current.properties?.[segment] ?? this.valueSchemaOf(current)
+      if (
+        current.type === 'object' ||
+        current.properties ||
+        current.patternProperties
+      ) {
+        current =
+          current.properties?.[segment] ??
+          this.patternSchemaForNode(current, segment) ??
+          this.valueSchemaOf(current)
       } else if (current.type === 'array' || current.items) {
         current = Array.isArray(current.items)
           ? current.items[segment as number] || current.additionalItems
@@ -284,6 +292,71 @@ export class SchemaWalker {
   }
 
   /**
+   * The `patternProperties` Schema that names `key` at `path` - the first pattern it matches.
+   *
+   * A pattern is a key the level describes by shape rather than by name, so it carries the same
+   * three things a declared property does: what the value is, whether it fits, and whether the
+   * key belongs here.
+   */
+  patternSchemaFor(path: JSONPath, key: string | number): any {
+    return this.patternSchemaForNode(this.getSchemaForPath(path), key)
+  }
+
+  /** What one Schema node's `patternProperties` says about `key`, or `undefined`. */
+  private patternSchemaForNode(node: any, key: string | number): any {
+    if (typeof key !== 'string') return undefined
+    for (const [pattern, schema] of SchemaWalker.patternEntries(node)) {
+      if (SchemaWalker.patternOf(pattern)?.test(key)) return schema
+    }
+    return undefined
+  }
+
+  /**
+   * Whether a `patternProperties` entry at `path` covers `key`, so it is not an extra one.
+   *
+   * A pattern the host engine cannot compile covers every key and describes none: failing to
+   * read the guard is no reason to call the document's key extra (and drop it under
+   * `additionalProperties: false`), and no reason to invent a type for it either.
+   */
+  matchesKeyPattern(path: JSONPath, key: string): boolean {
+    const node = this.getSchemaForPath(path)
+    if (this.patternSchemaForNode(node, key) !== undefined) return true
+    return SchemaWalker.patternEntries(node).some(
+      ([pattern]) => SchemaWalker.patternOf(pattern) === null
+    )
+  }
+
+  /** Whether the level at `path` describes keys by shape at all. */
+  hasKeyPatterns(path: JSONPath): boolean {
+    return SchemaWalker.patternEntries(this.getSchemaForPath(path)).length > 0
+  }
+
+  private static patternEntries(node: any): [string, any][] {
+    const patterns = node?.patternProperties
+    return patterns && typeof patterns === 'object'
+      ? Object.entries(patterns)
+      : []
+  }
+
+  /**
+   * The compiled pattern, or `null` when the host regex engine cannot compile it. The same
+   * patterns are asked again for every key of every document, so they are kept compiled.
+   */
+  private static readonly patterns = new BoundedCache<string, RegExp | null>(
+    PATTERN_CACHE_MAX
+  )
+
+  private static patternOf(pattern: string): RegExp | null {
+    return SchemaWalker.patterns.compute(pattern, (text) => {
+      try {
+        return new RegExp(text)
+      } catch {
+        return null
+      }
+    })
+  }
+
+  /**
    * Determines if a property key is valid for the given path according to the Schema.
    *
    * @param path - The current parent path.
@@ -313,8 +386,10 @@ export class SchemaWalker {
    */
   allowsProperty(path: JSONPath, key: string): boolean {
     if (this.matchProperty(path, key) !== null) return true
+    if (this.matchesKeyPattern(path, key)) return true
     if (this.additionalPropertiesAt(path) !== false) return true
-    return !this.hasDeclaredProperties(path)
+    // Free-form means no names and no key shapes declared - nothing that could call a key extra.
+    return !(this.hasDeclaredProperties(path) || this.hasKeyPatterns(path))
   }
 
   /**
@@ -386,6 +461,8 @@ export class SchemaWalker {
    * Whether the Schema at the given path declares any property names at all.
    * Used to decide whether key matching can be strict or has to stay lenient.
    *
+   * `patternProperties` declares keys of another kind - see {@link hasKeyPatterns}.
+   *
    * @param path - The current parent path.
    */
   hasDeclaredProperties(path: JSONPath): boolean {
@@ -403,7 +480,9 @@ export class SchemaWalker {
   getExpectedTypes(path: JSONPath, key: string): string[] {
     const parentSchema = this.getSchemaForPath(path)
     const propSchema =
-      parentSchema?.properties?.[key] ?? this.valueSchemaOf(parentSchema)
+      parentSchema?.properties?.[key] ??
+      this.patternSchemaForNode(parentSchema, key) ??
+      this.valueSchemaOf(parentSchema)
     if (!propSchema) return []
 
     if (Array.isArray(propSchema.type)) return propSchema.type

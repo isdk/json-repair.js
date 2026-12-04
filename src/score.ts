@@ -62,7 +62,14 @@ export function scoreCandidate(
       }
 
       for (const key of Object.keys(current)) {
-        if (properties && !(key in properties)) {
+        // A key the level names, or one a `patternProperties` entry describes, is declared:
+        // the same reading `validateValue` and the repair itself use.
+        const names = walker.declaredPropertyNames(path)
+        if (
+          (properties || walker.hasKeyPatterns(path)) &&
+          !names.includes(key) &&
+          walker.patternSchemaFor(path, key) === undefined
+        ) {
           score.undeclaredKeys++
           if (SCHEMA_KEYWORDS.has(key)) {
             score.schemaEchoKeys++

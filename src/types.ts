@@ -340,7 +340,10 @@ export interface CandidateScore {
   errors: number
   requiredCovered: number
   declaredCovered: number
-  /** Keys the Schema never declared. Reported, and used to rank only via `schemaEchoKeys`. */
+  /**
+   * Keys the Schema never declared, by name or by `patternProperties`. Reported, and used to
+   * rank only via `schemaEchoKeys`.
+   */
   undeclaredKeys: number
   /** How many of those undeclared keys are JSON Schema keywords - the echo signature. */
   schemaEchoKeys: number

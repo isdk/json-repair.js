@@ -9,8 +9,9 @@ import type { JSONPath, ValidationError } from './types.js'
  * walking this library already does.
  *
  * The keywords covered are the ones that describe a shape an LLM can get wrong: `type`
- * (including `integer` and unions), `required`, `properties`, `additionalProperties` (the
- * Schema's own, or the default `RepairOptions.additionalProperties` gives it), `items`,
+ * (including `integer` and unions), `required`, `properties`, `patternProperties`,
+ * `additionalProperties` (the Schema's own, or the default `RepairOptions.additionalProperties`
+ * gives it), `items`,
  * `enum`, `const`, `pattern`, `format` for dates and times, numeric bounds, string length and
  * array length. Unknown keywords are ignored, and so is everything below a Schema that says
  * nothing.

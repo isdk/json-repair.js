@@ -228,6 +228,8 @@ renderValidatorErrors(errors, 6)
 
 某层级的 `additionalProperties` 为 `false` 时 —— 无论它是 Schema 自己写的，还是由 `RepairOptions.additionalProperties` 代所有未声明它的层级补上的 —— 该层级未声明的键会被从结果里写掉而不是留在里面，这样严格 Schema 得到的就是符合它的值。被写掉的内容列入 `discarded` 并带 `undeclared-keys-dropped` 标记；完全没有声明属性名的自由层级不会被清空。
 
+`patternProperties` 按形状而不是按名字描述键，修复把它当作它所声明的那样读取：被某个 pattern 覆盖的键，其值按该 pattern 背后的 Schema 做类型转换与校验；被覆盖的键不算 `additionalProperties` 眼中的多余键；匹配的键和声明过的属性名一样能成为贪婪捕获的断点。因此，唯一声明就是 `patternProperties` 的层级不算自由结构 —— 该处的 `additionalProperties: false` 确实会丢弃没有任何 pattern 覆盖的键。宿主引擎无法编译的 pattern（`(?i)` 这类旗标来自别的方言）不会算在文档头上：它覆盖所有键，但不为任何键定义类型。 两个 pattern 同时匹配一个键时，由先匹配到的那个定义其值 —— 用一个值同时满足多个 Schema 不是这个校验器会做的事。
+
 ### 转义是如何读取的
 
 转义是解码，不是猜测：
