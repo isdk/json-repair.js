@@ -3,7 +3,6 @@ import { SchemaWalker } from './walker/index.js'
 import {
   COMMENT_DEFAULT,
   COMMENT_STYLES,
-  keyMatchingOf,
   LITERAL_DIALECTS,
   selection,
 } from './options.js'
@@ -855,6 +854,11 @@ export class RepairParser {
    * regex of {@link RepairParser.matchKey} already covers them. The alternative spellings a
    * caller declares through `keyMatching.aliases` are included: for this scanner they are just
    * as multi-word as the name they stand for.
+   *
+   * The forms in force come from the walker, not from this parser's options: `keyMatching`
+   * belongs to the Schema, and a caller who hands one walker to many `jsonRepair()` calls has
+   * stated it there. Reading it twice, once per place, is what lets one key in a document match
+   * while the next one does not.
    */
   private declaredMultiWordKeys(
     path: JSONPath
@@ -867,7 +871,7 @@ export class RepairParser {
       return this.cachedDeclaredKeys
     }
 
-    const match = keyMatchingOf(this.options.keyMatching)
+    const match = this.walker.keyMatching
     const declared = this.walker.declaredPropertyNames(path)
     const names = [
       ...declared,

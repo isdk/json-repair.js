@@ -416,7 +416,7 @@ export class SchemaWalker {
     const properties = this.declaredPropertyNames(path)
     if (properties.includes(key)) return key
 
-    const match = this.keyMatching()
+    const match = this.keyMatching
     if (match.matcher) {
       const mapped = match.matcher(key, properties)
       return typeof mapped === 'string' && mapped !== '' ? mapped : null
@@ -441,8 +441,16 @@ export class SchemaWalker {
     )
   }
 
-  /** Cached read of `options.keyMatching`: it does not change while this walker lives. */
-  private keyMatching(): ResolvedKeyMatching {
+  /**
+   * The resolved `options.keyMatching` this walker was built with - the one place the option is
+   * read. The parser asks for it rather than reading the option itself: `keyMatching` describes
+   * how the Schema's names may be spelled, so a walker built with it (the documented way to
+   * reuse a Schema) has to give the same answer to every reader, both the key lookup above and
+   * the parser's scan for a declared key written across several words.
+   *
+   * Cached: it does not change while this walker lives.
+   */
+  get keyMatching(): ResolvedKeyMatching {
     if (!this.resolvedKeyMatching)
       this.resolvedKeyMatching = keyMatchingOf(this.options.keyMatching)
     return this.resolvedKeyMatching
