@@ -182,8 +182,10 @@ export interface RepairOptions {
    * exists to prevent. Dropping is the default, and the dropped text is listed in
    * {@link RepairResult.discarded} and flagged `dangling-dropped`, so nothing disappears
    * without a trace. Only the fragment is dropped: the container closes and a record written
-   * after it is still read, so `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`. A
-   * broken key with a value after it is syntax to repair, not a fragment, and is left alone.
+   * after it is still read, so under a Schema that expects a list `{"a": 1, "b"} {"c": 2}`
+   * becomes `[{ a: 1 }, { c: 2 }]`. Without that declaration the two records are scored as
+   * competing fragments and the loser is listed in {@link RepairResult.discarded}.
+   * A broken key with a value after it is syntax to repair, not a fragment, and is left alone.
    */
   dangling?: boolean
 

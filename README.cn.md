@@ -43,8 +43,10 @@ LLM 生成的 JSON 经常包含语法错误或语义噪声。常见问题包括�
 ## 📦 安装
 
 ```bash
-pnpm add @isdk/json-repair @apidevtools/json-schema-ref-parser
+pnpm add @isdk/json-repair
 ```
+
+`@apidevtools/json-schema-ref-parser` 会随之安装 —— 它是本包的 `$ref` 解析依赖，不是 peer 依赖，自己再钉一次只会多一份副本。
 
 ## 🛠 用法
 
@@ -127,13 +129,15 @@ for (const item of brokenItems) {
 
 ````typescript
 await jsonRepair('```json\n{ name: Ada }\n```', schema)
-// { name: 'Ada' }            flags: ['markdown-fence']
+// { name: 'Ada' }   flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+//                   discarded: ['```json', '```'] —— 围栏本身也算作文本
 
 await jsonRepair('```json\n{ name: Ada }\n```\nHope this helps!', schema)
-// { name: 'Ada' }            flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+// 值与 flags 同上；那句话只是追加到 discarded 里 closing fence 的后面：
+// discarded: ['```json', '```\nHope this helps!']
 
 await jsonRepair('Here you go:\nname: Ada', schema)
-// { name: 'Ada' }            flags: ['prose-prefix', 'implicit-structure']
+// { name: 'Ada' }   flags: ['implicit-structure', 'prose-prefix']
 ````
 
 - 定位扫描感知引号与括号配平，所以 `{ "code": "```json\n{}\n```" }` 的内容完好无损——
@@ -292,7 +296,7 @@ renderValidatorErrors(errors, 6)
 | `onMultiple` | `'best'` | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。 |
 | `onDiscard` | `'report'` | `'throw'`：只要修复过程中丢弃了散文、落选片段，或某个值吞下的一句话就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。 |
 | `wrapArrays` | `true` | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。 |
-| `dangling` | `true` | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。丢弃不会中断解析：右花括号之后的那条记录仍会被读取，因此 `{"a": 1, "b"} {"c": 2}` 会得到 `[{ a: 1 }, { c: 2 }]`。 |
+| `dangling` | `true` | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。丢弃不会中断解析：右花括号之后的那条记录仍会被读取，因此在声明了列表的 Schema 下，`{"a": 1, "b"} {"c": 2}` 会得到 `[{ a: 1 }, { c: 2 }]`；没有这条声明时两条记录是互相竞争的片段，失败的一方进入 `discarded` 而不是被合并进来。 |
 | `literals` | `true` | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。 |
 | `comments` | `false` | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全；在应当出现值的位置（`:` 之后）也不会识别注释——那里的文本属于模型，可能带注释形状并落入值中；一旦如此，修复会以 `comment-in-value` 点名。 |
 | `unescapedQuotes` | `'keep'` | 模型漏写引号时，引号值在哪里结束：`'declared'` 以引号之后 schema 声明过的成员作为锚点，`'lookahead'` 仅凭文本形状判断，`'keep'` 不做任何推断。 |

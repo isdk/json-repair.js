@@ -46,10 +46,13 @@ Standard `json-repair` libraries only fix syntax. **@isdk/json-repair** uses you
 ## 📦 Installation
 
 ```bash
-npm install @isdk/json-repair @apidevtools/json-schema-ref-parser
+npm install @isdk/json-repair
 # or
-pnpm add @isdk/json-repair @apidevtools/json-schema-ref-parser
+pnpm add @isdk/json-repair
 ```
+
+`@apidevtools/json-schema-ref-parser` comes with it — it is the `$ref` resolver, not a peer
+dependency, and pinning it yourself only risks a second copy.
 
 ## 🛠 Usage
 
@@ -132,13 +135,15 @@ sentences. `jsonRepair` finds the JSON first, then repairs it:
 
 ````typescript
 await jsonRepair('```json\n{ name: Ada }\n```', schema)
-// { name: 'Ada' }            flags: ['markdown-fence']
+// { name: 'Ada' }   flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+//                   discarded: ['```json', '```'] — the fence is text too
 
 await jsonRepair('```json\n{ name: Ada }\n```\nHope this helps!', schema)
-// { name: 'Ada' }            flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+// the same value and the same flags; the sentence joins the closing fence in
+// discarded: ['```json', '```\nHope this helps!']
 
 await jsonRepair('Here you go:\nname: Ada', schema)
-// { name: 'Ada' }            flags: ['prose-prefix', 'implicit-structure']
+// { name: 'Ada' }   flags: ['implicit-structure', 'prose-prefix']
 ````
 
 - The scan is quote-aware and bracket-aware, so `{ "code": "```json\n{}\n```" }` keeps its
@@ -341,7 +346,7 @@ escape (`"\xg"`, `"\uZZ"`) decodes nothing in every setting and is left exactly 
 
 ## ⚙️ Repair Options
 
-`jsonRepair(input, schema, options)` takes a fourth argument of type `RepairOptions`:
+`jsonRepair(input, schema, options)` takes a third argument of type `RepairOptions`:
 
 | Option | Default | What it does |
 | --- | --- | --- |
@@ -353,7 +358,7 @@ escape (`"\xg"`, `"\uZZ"`) decodes nothing in every setting and is left exactly 
 | `onMultiple` | `'best'` | How to choose when the text holds more than one fragment: `'best'` ranks them by how well they fit the Schema and takes the winner (ties go to the last fragment, reported as `ambiguous-candidates`); `'last'` / `'first'` ignore the ranking; `'throw'` rejects the input and lists the fragments with their scores. |
 | `onDiscard` | `'report'` | `'throw'` refuses a repair that had to drop prose, a losing fragment, or a sentence a value had swallowed; `'ignore'` drops them without listing them in `RepairResult.discarded`. |
 | `wrapArrays` | `true` | Whether a record the Schema expects inside a list is read as an item: `{ name: Ada }` under an array Schema becomes `[{ name: 'Ada' }]`, and sibling records written side by side become the items. `false` keeps what the document wrote, at the cost of the record's keys no longer being resolved against `items` (no coercion, values can run together). |
-| `dangling` | `true` | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`), listing the fragment in `discarded` and flagging `dangling-dropped`. `false` keeps the fragment inside the field in front of it. Dropping does not stop the parse: a record written after the closing brace is still read, so `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`. |
+| `dangling` | `true` | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`), listing the fragment in `discarded` and flagging `dangling-dropped`. `false` keeps the fragment inside the field in front of it. Dropping does not stop the parse: a record written after the closing brace is still read, so under a Schema that expects a list `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`. Without that declaration the two records are competing fragments, and the loser is reported in `discarded` rather than joined. |
 | `literals` | `true` | Which bare tokens are read as a literal of another language: `'python'` (`True`/`False`/`None`), `'js'` (`undefined`), `true` for both, `false` or `[]` for neither. A Schema that names a type at the path outranks it, and a quoted `"True"` is always a string. |
 | `comments` | `false` | Which comment styles are skipped between members: `'line'` (`//`), `'block'` (`/* */`, only when closed), `'hash'` (`#`), `true` for all three. Never read inside a string or a bare token, so `https://x` and `#123` are safe at every setting; nor is one read where a value belongs - after a `:` the text is the model's, comment-shaped or not, and can end up inside the value. When one does, the repair flags `comment-in-value`. |
 | `unescapedQuotes` | `'keep'` | Where a quoted value ends when the model left a quote unescaped: `'declared'` uses a Schema-declared member after the quote as the anchor, `'lookahead'` judges by the text alone. `'keep'` infers nothing. |
