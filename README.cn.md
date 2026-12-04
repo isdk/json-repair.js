@@ -285,7 +285,7 @@ renderValidatorErrors(errors, 6)
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
 | `coerceTypes` | `true` | 按 Schema 声明的类型做强制转换：`"约 1,200.50 元"` → `1200.5`、`"yes"` → `true`、枚举内的 `"Processing!"` → `"processing"`、`type: 'string'` 下的 `12` → `"12"`（数字取自文档原文，故 `{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。强制转换舍掉值周围的文本时会标 `coerced-text-dropped`；那段文本读起来是一句话而非单位时，还会列入 `discarded`。 |
-| `keyMatching` | `false` | 把输入键名解析成 Schema 声明的属性名。`true` 忽略大小写和分隔符，`user_name`、`userName`、`USER NAME` 均匹配 `userName`；也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。开启 `true` 时它同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
+| `keyMatching` | `false` | 把输入键名解析成 Schema 声明的属性名。`true` 选中全部形式，`user_name`、`userName`、`USER NAME` 均匹配 `userName`。`{ forms: [...] }` 逐个选择形式 —— `case`（`USERNAME` → `userName`）与 `separators`（`user_name` → `user name`；camelCase 把边界写成大小写变化，所以还要 `case`）—— `separators: [...]` 指定哪些字符算分隔符，`aliases: { 正式名: ['另一个名字'] }` 声明 Schema 写在本库不读的关键词下的拼写。也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。选中某个形式同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
 | `additionalProperties` | `true` | 就是 JSON Schema 的同名关键字，作为所有未自行声明它的层级的默认值 —— 一个关键字，一条规则。`false` 丢弃该层级未声明的键，其文本列入 `discarded` 并带 `undeclared-keys-dropped` 标记；给一个 Schema（如 `{ type: 'string' }`）则成为这些未声明键的取值规则：保留其值，并按该 Schema 做类型转换与校验。层级自己声明的 `additionalProperties` 优先于默认值；未声明任何属性名的自由层级不会被清空。 |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'`：贪婪捕获在任意“键形状 + `:`”处结束，而不再只在 Schema 声明的键名处结束。代价是值更容易被截断，好处是一个破碎的值不会吞掉后面的一大片内容。 |
 | `locate` | `true` | 是否先在文本里定位 JSON（围栏、散文、多个片段）。`false` 则把整个字符串当成一个 JSON 文档——即 0.1.x 之前的行为。两种情况下，本来就能解析的输入都不会被重新定位。 |

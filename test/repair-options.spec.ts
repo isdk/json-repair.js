@@ -105,6 +105,101 @@ describe('keyMatching', () => {
     expect(result).toEqual({ totalAmount: 42, other: 1 })
   })
 
+  /**
+   * The forms spelled out one at a time, for a caller that owns its key grammar and must not
+   * inherit this library's bundle (`true`) just to get one of its halves.
+   */
+  describe('a spec names the forms instead of taking every one', () => {
+    it('`case` alone leaves the separators strict', async () => {
+      const result = await jsonRepair(
+        '{ USERNAME: "Ada", user_name: "Ada" }',
+        userSchema,
+        {
+          keyMatching: { forms: ['case'] },
+        }
+      )
+      expect(result).toEqual({ userName: 'Ada', user_name: 'Ada' })
+    })
+
+    it('`separators` alone equates separator spellings; camelCase needs `case` too', async () => {
+      const schema = {
+        type: 'object',
+        properties: { home_town: { type: 'string' } },
+      }
+      // `_` and `-` are the same boundary written with a character; `homeTown` writes it as a
+      // case change, which a case-sensitive comparison cannot see.
+      expect(
+        await jsonRepair('{ home-town: "Geneva", homeTown: "G" }', schema, {
+          keyMatching: { forms: ['separators'] },
+        })
+      ).toEqual({ home_town: 'Geneva', homeTown: 'G' })
+      expect(
+        await jsonRepair('{ homeTown: "Geneva" }', schema, {
+          keyMatching: { forms: ['case', 'separators'] },
+        })
+      ).toEqual({ home_town: 'Geneva' })
+    })
+
+    it("`separators` takes the caller's characters, so every channel agrees on the set", async () => {
+      const schema = {
+        type: 'object',
+        properties: { 'user name': { type: 'string' } },
+      }
+      expect(
+        await jsonRepair('{ user-name: "Ada" }', schema, {
+          keyMatching: { forms: ['separators'], separators: [' ', '-'] },
+        })
+      ).toEqual({ 'user name': 'Ada' })
+      expect(
+        await jsonRepair('{ user-name: "Ada" }', schema, {
+          keyMatching: { forms: ['separators'], separators: ['_'] },
+        })
+      ).toEqual({ 'user-name': 'Ada' })
+    })
+
+    it('`aliases` resolves a name the Schema declares under another keyword', async () => {
+      const schema = {
+        type: 'object',
+        properties: { capital: { type: 'string' } },
+      }
+      expect(
+        await jsonRepair('{ "Capital city": "Berlin", other: 1 }', schema, {
+          keyMatching: { aliases: { capital: ['Capital city'] } },
+        })
+      ).toEqual({ capital: 'Berlin', other: 1 })
+    })
+
+    it('an alias of a multi-word name is a key the scanner sees, so it also ends the value before it', async () => {
+      const schema = {
+        type: 'object',
+        properties: {
+          country: { type: 'string' },
+          capital: { type: 'string' },
+        },
+      }
+      expect(
+        await jsonRepair('{ country: Berlin, Capital city: Bern }', schema, {
+          keyMatching: {
+            forms: ['case'],
+            aliases: { capital: ['Capital city'] },
+          },
+        })
+      ).toEqual({ country: 'Berlin', capital: 'Bern' })
+    })
+
+    it('an alias is honoured only where its canonical owner is declared', async () => {
+      const schema = {
+        type: 'object',
+        properties: { other: { type: 'string' } },
+      }
+      expect(
+        await jsonRepair('{ "Capital city": "Berlin" }', schema, {
+          keyMatching: { aliases: { capital: ['Capital city'] } },
+        })
+      ).toEqual({ 'Capital city': 'Berlin' })
+    })
+  })
+
   it('lets a custom matcher opt out by returning undefined', async () => {
     const result = await jsonRepair('{ user_name: "Ada" }', userSchema, {
       keyMatching: () => undefined,

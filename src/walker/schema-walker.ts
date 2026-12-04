@@ -1,6 +1,7 @@
 import { dereference } from '@apidevtools/json-schema-ref-parser'
 import { cloneDeep } from 'lodash-es'
 import { BoundedCache, PATTERN_CACHE_MAX } from '../cache.js'
+import { foldKeyName, keyMatchingOf, ResolvedKeyMatching } from '../options.js'
 import { JSONPath, RepairOptions } from '../types.js'
 
 /**
@@ -25,6 +26,9 @@ export class SchemaWalker {
   private dereferencedSchema: any
 
   private options: RepairOptions
+
+  /** `options.keyMatching`, read once. See {@link SchemaWalker.keyMatching}. */
+  private resolvedKeyMatching?: ResolvedKeyMatching
 
   private constructor(schema: any, options: RepairOptions = {}) {
     this.dereferencedSchema = schema
@@ -395,10 +399,11 @@ export class SchemaWalker {
   /**
    * Resolves an incoming property name to the name declared by the Schema at `path`.
    *
-   * Without `keyMatching` this only accepts an exact declaration. With `keyMatching: true`
-   * the comparison ignores case and the separators used by the two common naming styles
-   * (`user_name` / `userName` / `USER NAME`). A function matcher decides itself and may
-   * return a name the Schema does not declare.
+   * Without `keyMatching` this only accepts an exact declaration. The selected forms say what
+   * may differ from it: `case` ignores letter case, `separators` ignores the word boundary
+   * (`user_name` / `userName` / `USER NAME`), and `aliases` adds the alternative names the
+   * Schema declares under a keyword this library does not read. A function matcher decides
+   * itself and may return a name the Schema does not declare.
    *
    * Besides renaming, the result is what makes a key a breakpoint for greedy string capture:
    * the parser calls this while deciding whether an upcoming `key:` ends the value in front of it.
@@ -411,19 +416,36 @@ export class SchemaWalker {
     const properties = this.declaredPropertyNames(path)
     if (properties.includes(key)) return key
 
-    const mode = this.options.keyMatching
-    if (!mode || properties.length === 0) return null
-
-    if (typeof mode === 'function') {
-      const mapped = mode(key, properties)
+    const match = this.keyMatching()
+    if (match.matcher) {
+      const mapped = match.matcher(key, properties)
       return typeof mapped === 'string' && mapped !== '' ? mapped : null
     }
+    if (properties.length === 0) return null
 
-    const wanted = SchemaWalker.normalizeName(key)
+    const wanted = foldKeyName(key, match)
+    const folding = match.foldCase || match.separators !== null
+
+    // Names the Schema declares under another keyword (`aliases`) win over the fold: they are
+    // declared spellings, not guesses, and they are checked only where their owner is declared.
+    for (const [canonical, spellings] of Object.entries(match.aliases)) {
+      if (!properties.includes(canonical)) continue
+      if (spellings.some((name) => foldKeyName(name, match) === wanted))
+        return canonical
+    }
+    // With no form selected, an exact declaration was the only possible match and it returned
+    // above, so there is nothing to search for.
+    if (!folding) return null
     return (
-      properties.find((name) => SchemaWalker.normalizeName(name) === wanted) ??
-      null
+      properties.find((name) => foldKeyName(name, match) === wanted) ?? null
     )
+  }
+
+  /** Cached read of `options.keyMatching`: it does not change while this walker lives. */
+  private keyMatching(): ResolvedKeyMatching {
+    if (!this.resolvedKeyMatching)
+      this.resolvedKeyMatching = keyMatchingOf(this.options.keyMatching)
+    return this.resolvedKeyMatching
   }
 
   /**
@@ -432,14 +454,6 @@ export class SchemaWalker {
   declaredPropertyNames(path: JSONPath): string[] {
     const properties = this.getSchemaForPath(path)?.properties
     return properties ? Object.keys(properties) : []
-  }
-
-  /**
-   * Folding used for fuzzy key matching: case-insensitive and separator-insensitive, so
-   * snake_case, kebab-case, camelCase and spaced keys collide.
-   */
-  private static normalizeName(name: string): string {
-    return name.replace(/[\s_\-.]/g, '').toLowerCase()
   }
 
   /**

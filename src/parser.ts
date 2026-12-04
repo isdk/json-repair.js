@@ -3,6 +3,7 @@ import { SchemaWalker } from './walker/index.js'
 import {
   COMMENT_DEFAULT,
   COMMENT_STYLES,
+  keyMatchingOf,
   LITERAL_DIALECTS,
   selection,
 } from './options.js'
@@ -830,8 +831,9 @@ export class RepairParser {
 
   /**
    * Compiled "declared key literally here" patterns, shared across instances.
-   * Keyed by `fuzzy` + name because the `i` flag depends on `keyMatching`, and bounded: the names
-   * come from the Schema in play, and a long-lived process sees many of them.
+   * Keyed by `foldCase` + name because the `i` flag follows the `case` form of `keyMatching`,
+   * and bounded: the names come from the Schema in play, and a long-lived process sees many of
+   * them.
    */
   private static readonly declaredKeyPatterns = new BoundedCache<
     string,
@@ -850,7 +852,9 @@ export class RepairParser {
    * The property names declared at `path` that contain whitespace, with a pattern that matches
    * them literally: the name escaped, internal whitespace runs relaxed to `\s+`, and a `:`
    * required after it. Single-word names are deliberately excluded - the generic key-shaped
-   * regex of {@link RepairParser.matchKey} already covers them.
+   * regex of {@link RepairParser.matchKey} already covers them. The alternative spellings a
+   * caller declares through `keyMatching.aliases` are included: for this scanner they are just
+   * as multi-word as the name they stand for.
    */
   private declaredMultiWordKeys(
     path: JSONPath
@@ -863,12 +867,18 @@ export class RepairParser {
       return this.cachedDeclaredKeys
     }
 
-    const fuzzy = this.options.keyMatching === true
-    const list = this.walker
-      .declaredPropertyNames(path)
+    const match = keyMatchingOf(this.options.keyMatching)
+    const declared = this.walker.declaredPropertyNames(path)
+    const names = [
+      ...declared,
+      ...Object.entries(match.aliases)
+        .filter(([canonical]) => declared.includes(canonical))
+        .flatMap(([, spellings]) => spellings),
+    ]
+    const list = names
       .filter((name) => /\s/.test(name.trim()))
       .map((name) => {
-        const patternKey = `${fuzzy ? 'i' : ''}:${name}`
+        const patternKey = `${match.foldCase ? 'i' : ''}:${name}`
         const pattern = RepairParser.declaredKeyPatterns.compute(
           patternKey,
           () => {
@@ -876,7 +886,7 @@ export class RepairParser {
               .trim()
               .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
               .replace(/\s+/g, '\\s+')
-            return new RegExp(`^${body}(?=\\s*:)`, fuzzy ? 'i' : '')
+            return new RegExp(`^${body}(?=\\s*:)`, match.foldCase ? 'i' : '')
           }
         )
         return { name, pattern }
@@ -890,7 +900,7 @@ export class RepairParser {
 
   /**
    * Matches a Schema-declared property name that contains whitespace at `startPos`, literally
-   * (case as declared, unless `keyMatching` folds case).
+   * (case as declared, unless the `case` form of `keyMatching` folds it).
    *
    * The generic key scanner cannot help here: its bare-key branch excludes whitespace, so an
    * unquoted `Official language:` in the document is never seen as one key. Declaring the name

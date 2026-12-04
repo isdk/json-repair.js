@@ -3,23 +3,28 @@
  */
 export interface RepairOptions {
   /**
-   * Fuzzy matching of property keys against the Schema's declared `properties`.
+   * Which spellings of a declared property name the document may use.
    *
    * - `false` (default): Only an exactly declared key counts as a match.
-   * - `true`: Case-insensitive and separator-insensitive matching, so `user_name`,
-   *   `userName`, `USER-NAME` and `user name` all resolve to the declared key.
+   * - `true`: every form on - case- and separator-insensitive, so `user_name`, `userName`,
+   *   `USER-NAME` and `user name` all resolve to the declared key.
+   * - `KeyMatchSpec`: names the forms one by one (`{ forms: ['case'] }`), the separator
+   *   characters, and the alternative names the Schema declares under another keyword
+   *   (`aliases`) - a caller that owns its own key grammar passes that grammar here rather
+   *   than inheriting this library's.
    * - `(key: string, properties: string[]) => string | undefined`: Custom mapping logic;
    *   it receives the incoming key and the declared names, and returns the name to use
    *   (or `undefined` to fall back to the incoming key).
    *
    * A match renames the key to the Schema's name in the output and makes nested Schema
    * lookups (and therefore type coercion) work for it.
-   * It also decides where greedy capture stops: with `true` a separator or case variant of a
-   * declared key (`user_name:` for `userName`) ends the value in front of it.
+   * It also decides where greedy capture stops: a selected form makes the variant of a declared
+   * key (`user_name:` for `userName`) end the value in front of it.
    * When you reuse a `SchemaWalker`, pass this option to `SchemaWalker.create()`.
    */
   keyMatching?:
     | boolean
+    | KeyMatchSpec
     | ((key: string, properties: string[]) => string | undefined)
 
   /**
@@ -262,6 +267,37 @@ export type JSONPath = (string | number)[]
  * - Limits reached: `nesting-limited` (a document deeper than the parser reads, with the text
  *   it never reached listed in `discarded`)
  */
+/**
+ * A difference in how a declared property name is spelled that `keyMatching` may be told to
+ * ignore. Named one at a time because a caller that owns a key grammar buys these separately:
+ * a minimal contract may accept the Schema's display name while keeping case and separators
+ * byte-exact, and `true` cannot say that.
+ *
+ * - `case`: `USER-NAME` is `user-name`.
+ * - `separators`: the written boundary between words is free, so `user_name`, `user-name` and
+ *   `user name` are one name. camelCase writes that boundary as a letter-case change, so
+ *   `userName` only collides with them when `case` is selected too - a boundary written as a
+ *   case difference is invisible to a case-sensitive comparison.
+ */
+export type KeyMatchForm = 'case' | 'separators'
+
+/**
+ * `keyMatching` spelled out: the forms in force, which characters count as a separator, and
+ * the alternative names the Schema declares under keywords this library does not read.
+ */
+export interface KeyMatchSpec {
+  /** Which spelling differences are not differences. `true` takes every form, `false`/`[]` none. */
+  forms?: boolean | readonly KeyMatchForm[]
+  /**
+   * The characters that count as a word separator when the `separators` form is on.
+   * Default: {@link KEY_SEPARATORS}. A caller with its own separator set passes it, so the
+   * same bytes resolve the same way in every channel it reads.
+   */
+  separators?: readonly string[]
+  /** Canonical declared property name -> other names the document may use for it. */
+  aliases?: Record<string, readonly string[]>
+}
+
 /** A comment style. See {@link RepairOptions.comments}. */
 export type CommentStyle = 'line' | 'block' | 'hash'
 
