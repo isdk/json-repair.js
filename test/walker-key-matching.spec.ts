@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { SchemaWalker, jsonRepair } from '../src/index.js'
+import { KEY_SEPARATORS, SchemaWalker, jsonRepair } from '../src/index.js'
 
 /**
  * `keyMatching` describes how the Schema's names may be spelled, so it belongs to the Schema:
@@ -97,5 +97,18 @@ describe('keyMatching set on the walker governs the parser too', () => {
         }
       )
     ).toEqual(expected)
+  })
+
+  it('states the separator set it folds, and folds no other character', async () => {
+    // A caller narrowing `separators` has to know what it is replacing, and one widening it has
+    // to know that a character outside the set is not a separator at all.
+    expect(KEY_SEPARATORS).toEqual([' ', '\t', '\n', '\r', '_', '-', '.'])
+    const walker = await SchemaWalker.create(
+      { type: 'object', properties: { userName: { type: 'string' } } },
+      { keyMatching: true }
+    )
+    expect(await jsonRepair('{ user@name: Ada }', walker)).toEqual({
+      'user@name': 'Ada',
+    })
   })
 })

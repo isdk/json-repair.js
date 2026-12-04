@@ -15,9 +15,11 @@ A schema-guided JSON repair library specifically designed for LLM-generated outp
 
 - [CandidateScore](interfaces/CandidateScore.md)
 - [JsonCandidate](interfaces/JsonCandidate.md)
+- [KeyMatchSpec](interfaces/KeyMatchSpec.md)
 - [LocatedJson](interfaces/LocatedJson.md)
 - [RepairOptions](interfaces/RepairOptions.md)
 - [RepairResult](interfaces/RepairResult.md)
+- [ResolvedKeyMatching](interfaces/ResolvedKeyMatching.md)
 - [ValidationError](interfaces/ValidationError.md)
 
 ## Type Aliases
@@ -25,8 +27,13 @@ A schema-guided JSON repair library specifically designed for LLM-generated outp
 - [CommentStyle](type-aliases/CommentStyle.md)
 - [EscapeMode](type-aliases/EscapeMode.md)
 - [JSONPath](type-aliases/JSONPath.md)
+- [KeyMatchForm](type-aliases/KeyMatchForm.md)
 - [LiteralDialect](type-aliases/LiteralDialect.md)
 - [RepairFlag](type-aliases/RepairFlag.md)
+
+## Variables
+
+- [KEY\_SEPARATORS](variables/KEY_SEPARATORS.md)
 
 ## Functions
 

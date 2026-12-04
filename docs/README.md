@@ -40,6 +40,7 @@ Standard `json-repair` libraries only fix syntax. **@isdk/json-repair** uses you
 - **Escape-Faithful Strings**: a string the parser reads decodes exactly as `JSON.parse` does (`\n`, `\t`, `\/`, `\uXXXX`, surrogate pairs). JSON5-style `\xNN` decodes to the character it names, an escape of a character that never needs one is unwrapped (`"\$10"` → `"$10"`), and every escape strict JSON would reject is reported as `invalid-escape`. Set `escapes` when a backslash is content rather than an escape.
 - **Robust Property Boundaries**: quoted keys may contain spaces and punctuation (`"Official language": "Italian"`), and a multi-word key the Schema declares is recognised even when the document leaves it unquoted; a value that parses cleanly is never re-tokenized, so valid JSON round-trips exactly like `JSON.parse`.
 - **Fuzzy Key Matching**: `user_name`, `userName` and `USER NAME` resolve to the property your Schema declares, and the output carries the declared name.
+- **Schema Composition Is Read**: `$ref` and `allOf` / `anyOf` / `oneOf` are folded into the level they describe before the Schema is walked, so a type or a property declared inside a branch still coerces and still validates — `{ anyOf: [{ type: 'string' }] }` turns `12` into `"12"`.
 - **Prototype-Safe Output**: keys such as `__proto__` or `constructor` are stored as own data properties, exactly as `JSON.parse` leaves them.
 - **Locates the JSON First**: Markdown fences, `Sure! Here is the JSON:` preambles and trailing chatter are found and set aside — quote-aware, so a fence that lives _inside_ a string value survives.
 - **Structure Is Split and Merged**: records written side by side under an `array` Schema become items; when a reply holds several fragments, the one that fits the Schema best wins.
@@ -49,10 +50,13 @@ Standard `json-repair` libraries only fix syntax. **@isdk/json-repair** uses you
 ## 📦 Installation
 
 ```bash
-npm install @isdk/json-repair @apidevtools/json-schema-ref-parser
+npm install @isdk/json-repair
 # or
-pnpm add @isdk/json-repair @apidevtools/json-schema-ref-parser
+pnpm add @isdk/json-repair
 ```
+
+`@apidevtools/json-schema-ref-parser` comes with it — it is the `$ref` resolver, not a peer
+dependency, and pinning it yourself only risks a second copy.
 
 ## 🛠 Usage
 
@@ -135,13 +139,15 @@ sentences. `jsonRepair` finds the JSON first, then repairs it:
 
 ````typescript
 await jsonRepair('```json\n{ name: Ada }\n```', schema)
-// { name: 'Ada' }            flags: ['markdown-fence']
+// { name: 'Ada' }   flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+//                   discarded: ['```json', '```'] — the fence is text too
 
 await jsonRepair('```json\n{ name: Ada }\n```\nHope this helps!', schema)
-// { name: 'Ada' }            flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+// the same value and the same flags; the sentence joins the closing fence in
+// discarded: ['```json', '```\nHope this helps!']
 
 await jsonRepair('Here you go:\nname: Ada', schema)
-// { name: 'Ada' }            flags: ['prose-prefix', 'implicit-structure']
+// { name: 'Ada' }   flags: ['implicit-structure', 'prose-prefix']
 ````
 
 - The scan is quote-aware and bracket-aware, so `{ "code": "```json\n{}\n```" }` keeps its
@@ -206,7 +212,7 @@ know — an answer that is well formed and wrong.
 A retry cannot see a placeholder either. `"name": ""` satisfies the Schema, and a model asked to
 fix an error it does not have writes the placeholder again, so the repair names it:
 `empty-required` (a required string left empty), `schema-echo-detected` (the Schema copied back as the answer, even when the copy
-parses perfectly), `ambiguous-candidates` (two fragments that fit equally well), `coerced-text-dropped` (a coercion kept part of a value and gave up the text around it). Every decision the
+parses perfectly), `ambiguous-candidates` (two fragments that fit equally well), `coerced-text-dropped` (a coercion kept part of a value and gave up the text around it), `undeclared-keys-dropped` (a key the level's `additionalProperties` forbids was dropped, with its text in `discarded`). Every decision the
 repair made is in `flags` — the full list is `RepairFlag` in the API docs — so accepting,
 retrying or escalating is a decision made on evidence, not on "it parsed".
 
@@ -275,6 +281,22 @@ A declared `type: 'string'` is honoured in the other direction too: `12` becomes
 because the text comes from the document rather than the parsed number, a leading zero
 survives (`{ id: 01234 }` → `"01234"`). `null` and structures are never stringified.
 
+A level whose `additionalProperties` is `false` — the Schema writing it or
+`RepairOptions.additionalProperties` supplying it for every level that does not — has its
+undeclared keys written out of the answer instead of kept in it, so a strict Schema yields a
+value that satisfies it. What went is listed in `discarded` and flagged
+`undeclared-keys-dropped`; a level that declares no property names at all is never emptied.
+
+`patternProperties` describes keys by shape instead of by name, and the repair reads it as the
+declaration it is: the value of a key a pattern covers is coerced and validated against the
+Schema behind that pattern, a covered key is not an extra one for `additionalProperties`, and a
+matching key anchors a value the way a declared name does. A level whose only declaration is
+`patternProperties` is therefore not free-form — `additionalProperties: false` there does drop
+the keys no pattern covers. A pattern the host engine cannot compile (`(?i)` flags come from
+another dialect) is not held against the document: it covers every key and describes none. Where
+two patterns match one key, the first describes its value - reading one value through several
+Schemas at once is not something this validator does.
+
 ### How Escapes Are Read
 
 Escapes are decoded, not guessed:
@@ -328,19 +350,19 @@ escape (`"\xg"`, `"\uZZ"`) decodes nothing in every setting and is left exactly 
 
 ## ⚙️ Repair Options
 
-`jsonRepair(input, schema, options)` takes a fourth argument of type `RepairOptions`:
+`jsonRepair(input, schema, options)` takes a third argument of type `RepairOptions`:
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `coerceTypes` | `true` | Converts a value to the type the Schema declares: `"Approx. 1,200.50 USD"` → `1200.5`, `"yes"` → `true`, `"Processing!"` → `"processing"` when the enum says so, `12` → `"12"` under `type: 'string'` (the digits come from the document, so `{ id: 01234 }` → `"01234"`). `null` and structures are never stringified. A coercion that gives up text around the value it keeps flags `coerced-text-dropped`; text long enough to read as a sentence, rather than as a unit, is listed in `discarded` too. |
-| `keyMatching` | `false` | Resolves incoming keys to the names the Schema declares. `true` ignores case and separators, so `user_name`, `userName` and `USER NAME` all match `userName`; a function `(key, properties) => string \| undefined` decides itself (`undefined` keeps the key as it is). A match renames the key in the output, which also re-enables coercion for that subtree. With `true` it also decides where greedy capture stops: `user_name:` ends a value when the Schema declares `userName`. |
-| `additionalProperties` | `'keep'` | `'remove'` drops keys the Schema does not declare. Applied only at levels that do declare `properties` — a free-form level has no “extra” keys and is left untouched. Independent of the JSON Schema keyword `additionalProperties: false`, which is honoured on its own. |
+| `keyMatching` | `false` | Resolves incoming keys to the names the Schema declares. `true` selects every form, so `user_name`, `userName` and `USER NAME` all match `userName`. `{ forms: [...] }` selects them one at a time — `case` (`USERNAME` → `userName`) and `separators` (`user_name` → `user name`; camelCase needs `case` as well, because it writes the boundary as a case change) — with `separators: [...]` naming which characters count and `aliases: { canonical: ['Other name'] }` declaring the spellings the Schema keeps under a keyword this library does not read. A function `(key, properties) => string \| undefined` decides itself (`undefined` keeps the key as it is). A match renames the key in the output, which also re-enables coercion for that subtree. A selected form also decides where greedy capture stops: `user_name:` ends a value when the Schema declares `userName`. |
+| `additionalProperties` | `true` | The JSON Schema keyword, supplied as the default for every level that does not state it itself — one keyword, one rule. `false` drops keys a level does not declare, lists them in `discarded` and flags `undeclared-keys-dropped`; a Schema (`{ type: 'string' }`) keeps those keys and describes their values, which are then coerced and validated against it. A level that states its own `additionalProperties` outranks the default, and a level that declares no property names is never emptied. |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'` ends greedy capture at any key-shaped token instead of only at declared Schema keys: less risk of one broken value swallowing the rest of the document, at the cost of cutting values short. |
 | `locate` | `true` | Whether to look for the JSON inside the text first (fences, prose, several fragments). `false` treats the whole string as one JSON document - the behaviour up to 0.1.x. Input that already parses is never relocated either way. |
 | `onMultiple` | `'best'` | How to choose when the text holds more than one fragment: `'best'` ranks them by how well they fit the Schema and takes the winner (ties go to the last fragment, reported as `ambiguous-candidates`); `'last'` / `'first'` ignore the ranking; `'throw'` rejects the input and lists the fragments with their scores. |
 | `onDiscard` | `'report'` | `'throw'` refuses a repair that had to drop prose, a losing fragment, or a sentence a value had swallowed; `'ignore'` drops them without listing them in `RepairResult.discarded`. |
 | `wrapArrays` | `true` | Whether a record the Schema expects inside a list is read as an item: `{ name: Ada }` under an array Schema becomes `[{ name: 'Ada' }]`, and sibling records written side by side become the items. `false` keeps what the document wrote, at the cost of the record's keys no longer being resolved against `items` (no coercion, values can run together). |
-| `dangling` | `true` | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`), listing the fragment in `discarded` and flagging `dangling-dropped`. `false` keeps the fragment inside the field in front of it. Dropping does not stop the parse: a record written after the closing brace is still read, so `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`. |
+| `dangling` | `true` | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`), listing the fragment in `discarded` and flagging `dangling-dropped`. `false` keeps the fragment inside the field in front of it. Dropping does not stop the parse: a record written after the closing brace is still read, so under a Schema that expects a list `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`. Without that declaration the two records are competing fragments, and the loser is reported in `discarded` rather than joined. |
 | `literals` | `true` | Which bare tokens are read as a literal of another language: `'python'` (`True`/`False`/`None`), `'js'` (`undefined`), `true` for both, `false` or `[]` for neither. A Schema that names a type at the path outranks it, and a quoted `"True"` is always a string. |
 | `comments` | `false` | Which comment styles are skipped between members: `'line'` (`//`), `'block'` (`/* */`, only when closed), `'hash'` (`#`), `true` for all three. Never read inside a string or a bare token, so `https://x` and `#123` are safe at every setting; nor is one read where a value belongs - after a `:` the text is the model's, comment-shaped or not, and can end up inside the value. When one does, the repair flags `comment-in-value`. |
 | `unescapedQuotes` | `'keep'` | Where a quoted value ends when the model left a quote unescaped: `'declared'` uses a Schema-declared member after the quote as the anchor, `'lookahead'` judges by the text alone. `'keep'` infers nothing. |
@@ -362,9 +384,15 @@ await jsonRepair('{ user_name: "Ada", user_age: "36" }', schema, {
 // { userName: 'Ada', userAge: 36 }
 
 await jsonRepair('{ userName: "Ada", reasoning: "let me think…" }', schema, {
-  additionalProperties: 'remove',
+  additionalProperties: false,
 })
 // { userName: 'Ada' }
+
+// one declaration covers every key the Schema does not name
+await jsonRepair('{ userName: "Ada", score: "12" }', schema, {
+  additionalProperties: { type: 'number' },
+})
+// { userName: 'Ada', score: 12 }
 
 const querySchema = {
   type: 'object',

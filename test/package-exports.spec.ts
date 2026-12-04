@@ -63,6 +63,21 @@ describe('package.json', () => {
     expect(pkg.homepage).toBe('https://github.com/isdk/json-repair.js')
   })
 
+  it('tracks the generated API docs it publishes', () => {
+    // `docs/` is generated - `clean` deletes it and `build` writes it again - and it is also
+    // published and tracked. Listed in `.gitignore`, `git status` goes blind to the new type
+    // page every added option brings, and only `git add -f` lets it in: 0.2.0 shipped API docs
+    // with no page for an option the release had just made.
+    const ignored = readFileSync(
+      new URL('../.gitignore', import.meta.url),
+      'utf8'
+    )
+      .split('\n')
+      .map((line) => line.trim())
+    expect(ignored).not.toContain('docs')
+    expect(ignored).not.toContain('docs/')
+  })
+
   it('repairs the changelog links the release tool writes', () => {
     // A repository called `json-repair.js` is one the release tool cannot read: its URL parser
     // takes the `.js` for a file extension, and every link it writes comes out as

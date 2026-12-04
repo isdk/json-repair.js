@@ -15,7 +15,6 @@ refs
 *.local
 .cache
 .nyc_output/
-docs/
 dev.md
 *.db
 .npmrc

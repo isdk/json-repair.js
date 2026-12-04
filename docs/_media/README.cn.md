@@ -36,14 +36,17 @@ LLM 生成的 JSON 经常包含语法错误或语义噪声。常见问题包括�
 - **转义保真的字符串**：解析器读到的字符串，解码结果与 `JSON.parse` 完全一致（`\n`、`\t`、`\/`、`\uXXXX`、代理对）；JSON5 风格的 `\xNN` 解码为它所指的字元；对不需要转义的字元做的多余转义会被拆包（`"\$10"` → `"$10"`）；凡是严格 JSON 会拒绝的转义，都会报 `invalid-escape`。当反斜杠是内容而不是转义时，用 `escapes` 声明。
 - **稳当的属性边界**：带引号的键名可以含空格与标点（`"Official language": "Italian"`）；Schema 声明过的多词键名，即使文档里没加引号也能被识别；能完整解析的值不会被重新切分，因此合法 JSON 的产物与 `JSON.parse` 完全一致。
 - **模糊键名匹配**：`user_name`、`userName`、`USER NAME` 都会归位到 Schema 声明的属性名，输出里用的就是声明的名字。
+- **读懂 Schema 组合关键字**：`$ref` 与 `allOf` / `anyOf` / `oneOf` 会先被折叠到它们所描述的层级，再去遍历；所以写在分支里的类型和属性，照样触发强制转换、照样参与校验 —— `{ anyOf: [{ type: 'string' }] }` 会把 `12` 变成 `"12"`。
 - **原型安全的输出**：`__proto__`、`constructor` 这类键名存为自身的普通属性，与 `JSON.parse` 的处理一致。
 - **高性能**：支持复用 `SchemaWalker` 实例，适用于高吞吐量的批处理场景。
 
 ## 📦 安装
 
 ```bash
-pnpm add @isdk/json-repair @apidevtools/json-schema-ref-parser
+pnpm add @isdk/json-repair
 ```
+
+`@apidevtools/json-schema-ref-parser` 会随之安装 —— 它是本包的 `$ref` 解析依赖，不是 peer 依赖，自己再钉一次只会多一份副本。
 
 ## 🛠 用法
 
@@ -126,13 +129,15 @@ for (const item of brokenItems) {
 
 ````typescript
 await jsonRepair('```json\n{ name: Ada }\n```', schema)
-// { name: 'Ada' }            flags: ['markdown-fence']
+// { name: 'Ada' }   flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+//                   discarded: ['```json', '```'] —— 围栏本身也算作文本
 
 await jsonRepair('```json\n{ name: Ada }\n```\nHope this helps!', schema)
-// { name: 'Ada' }            flags: ['markdown-fence', 'prose-prefix', 'trailing-chatter']
+// 值与 flags 同上；那句话只是追加到 discarded 里 closing fence 的后面：
+// discarded: ['```json', '```\nHope this helps!']
 
 await jsonRepair('Here you go:\nname: Ada', schema)
-// { name: 'Ada' }            flags: ['prose-prefix', 'implicit-structure']
+// { name: 'Ada' }   flags: ['implicit-structure', 'prose-prefix']
 ````
 
 - 定位扫描感知引号与括号配平，所以 `{ "code": "```json\n{}\n```" }` 的内容完好无损——
@@ -225,6 +230,10 @@ renderValidatorErrors(errors, 6)
 
 反方向同样成立：Schema 声明 `type: 'string'` 时 `12` 会被转成 `"12"`；并且文本取自文档原文而非解析后的数字，所以前导零不会丢失（`{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。
 
+某层级的 `additionalProperties` 为 `false` 时 —— 无论它是 Schema 自己写的，还是由 `RepairOptions.additionalProperties` 代所有未声明它的层级补上的 —— 该层级未声明的键会被从结果里写掉而不是留在里面，这样严格 Schema 得到的就是符合它的值。被写掉的内容列入 `discarded` 并带 `undeclared-keys-dropped` 标记；完全没有声明属性名的自由层级不会被清空。
+
+`patternProperties` 按形状而不是按名字描述键，修复把它当作它所声明的那样读取：被某个 pattern 覆盖的键，其值按该 pattern 背后的 Schema 做类型转换与校验；被覆盖的键不算 `additionalProperties` 眼中的多余键；匹配的键和声明过的属性名一样能成为贪婪捕获的断点。因此，唯一声明就是 `patternProperties` 的层级不算自由结构 —— 该处的 `additionalProperties: false` 确实会丢弃没有任何 pattern 覆盖的键。宿主引擎无法编译的 pattern（`(?i)` 这类旗标来自别的方言）不会算在文档头上：它覆盖所有键，但不为任何键定义类型。 两个 pattern 同时匹配一个键时，由先匹配到的那个定义其值 —— 用一个值同时满足多个 Schema 不是这个校验器会做的事。
+
 ### 转义是如何读取的
 
 转义是解码，不是猜测：
@@ -280,14 +289,14 @@ renderValidatorErrors(errors, 6)
 | 选项 | 默认值 | 作用 |
 | --- | --- | --- |
 | `coerceTypes` | `true` | 按 Schema 声明的类型做强制转换：`"约 1,200.50 元"` → `1200.5`、`"yes"` → `true`、枚举内的 `"Processing!"` → `"processing"`、`type: 'string'` 下的 `12` → `"12"`（数字取自文档原文，故 `{ id: 01234 }` → `"01234"`）。`null` 与对象/数组不会被转成字符串。强制转换舍掉值周围的文本时会标 `coerced-text-dropped`；那段文本读起来是一句话而非单位时，还会列入 `discarded`。 |
-| `keyMatching` | `false` | 把输入键名解析成 Schema 声明的属性名。`true` 忽略大小写和分隔符，`user_name`、`userName`、`USER NAME` 均匹配 `userName`；也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。开启 `true` 时它同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
-| `additionalProperties` | `'keep'` | `'remove'` 丢弃 Schema 未声明的键，且只在确实声明了 `properties` 的层级生效 —— 自由结构没有“多余键”的概念，保持原样。它与 JSON Schema 关键字 `additionalProperties: false` 互不影响，后者单独生效。 |
+| `keyMatching` | `false` | 把输入键名解析成 Schema 声明的属性名。`true` 选中全部形式，`user_name`、`userName`、`USER NAME` 均匹配 `userName`。`{ forms: [...] }` 逐个选择形式 —— `case`（`USERNAME` → `userName`）与 `separators`（`user_name` → `user name`；camelCase 把边界写成大小写变化，所以还要 `case`）—— `separators: [...]` 指定哪些字符算分隔符，`aliases: { 正式名: ['另一个名字'] }` 声明 Schema 写在本库不读的关键词下的拼写。也可以传 `(key, properties) => string \| undefined` 自定义映射（返回 `undefined` 则保留原键名）。命中后输出里的键名会被改写，该子树的类型转换也随之生效。选中某个形式同时决定贪婪捕获在哪里断开：Schema 声明了 `userName`，那么 `user_name:` 就会结束一个值。 |
+| `additionalProperties` | `true` | 就是 JSON Schema 的同名关键字，作为所有未自行声明它的层级的默认值 —— 一个关键字，一条规则。`false` 丢弃该层级未声明的键，其文本列入 `discarded` 并带 `undeclared-keys-dropped` 标记；给一个 Schema（如 `{ type: 'string' }`）则成为这些未声明键的取值规则：保留其值，并按该 Schema 做类型转换与校验。层级自己声明的 `additionalProperties` 优先于默认值；未声明任何属性名的自由层级不会被清空。 |
 | `stringCaptureStrategy` | `'aggressive'` | `'conservative'`：贪婪捕获在任意“键形状 + `:`”处结束，而不再只在 Schema 声明的键名处结束。代价是值更容易被截断，好处是一个破碎的值不会吞掉后面的一大片内容。 |
 | `locate` | `true` | 是否先在文本里定位 JSON（围栏、散文、多个片段）。`false` 则把整个字符串当成一个 JSON 文档——即 0.1.x 之前的行为。两种情况下，本来就能解析的输入都不会被重新定位。 |
 | `onMultiple` | `'best'` | 文本里有多个片段时如何取舍：`'best'` 按对 schema 的契合度排序取胜者（打平时取最后一个，并以 `ambiguous-candidates` 上报）；`'last'` / `'first'` 无视排序纯按位置；`'throw'` 直接拒绝输入，并附带各片段的评分。 |
 | `onDiscard` | `'report'` | `'throw'`：只要修复过程中丢弃了散文、落选片段，或某个值吞下的一句话就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。 |
 | `wrapArrays` | `true` | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。 |
-| `dangling` | `true` | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。丢弃不会中断解析：右花括号之后的那条记录仍会被读取，因此 `{"a": 1, "b"} {"c": 2}` 会得到 `[{ a: 1 }, { c: 2 }]`。 |
+| `dangling` | `true` | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。丢弃不会中断解析：右花括号之后的那条记录仍会被读取，因此在声明了列表的 Schema 下，`{"a": 1, "b"} {"c": 2}` 会得到 `[{ a: 1 }, { c: 2 }]`；没有这条声明时两条记录是互相竞争的片段，失败的一方进入 `discarded` 而不是被合并进来。 |
 | `literals` | `true` | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。 |
 | `comments` | `false` | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全；在应当出现值的位置（`:` 之后）也不会识别注释——那里的文本属于模型，可能带注释形状并落入值中；一旦如此，修复会以 `comment-in-value` 点名。 |
 | `unescapedQuotes` | `'keep'` | 模型漏写引号时，引号值在哪里结束：`'declared'` 以引号之后 schema 声明过的成员作为锚点，`'lookahead'` 仅凭文本形状判断，`'keep'` 不做任何推断。 |
@@ -309,9 +318,15 @@ await jsonRepair('{ user_name: "Ada", user_age: "36" }', schema, {
 // { userName: 'Ada', userAge: 36 }
 
 await jsonRepair('{ userName: "Ada", reasoning: "让我想想…" }', schema, {
-  additionalProperties: 'remove',
+  additionalProperties: false,
 })
 // { userName: 'Ada' }
+
+// 一处声明，覆盖 Schema 未点名的一切键
+await jsonRepair('{ userName: "Ada", score: "12" }', schema, {
+  additionalProperties: { type: 'number' },
+})
+// { userName: 'Ada', score: 12 }
 
 const querySchema = {
   type: 'object',

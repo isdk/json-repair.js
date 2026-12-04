@@ -6,7 +6,7 @@
 
 # Interface: JsonCandidate
 
-Defined in: [types.ts:349](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L349)
+Defined in: [types.ts:404](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L404)
 
 A JSON fragment found in the input text, with the score it earned against the Schema.
 
@@ -20,7 +20,7 @@ A JSON fragment found in the input text, with the score it earned against the Sc
 
 > **end**: `number`
 
-Defined in: [types.ts:341](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L341)
+Defined in: [types.ts:396](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L396)
 
 #### Inherited from
 
@@ -32,7 +32,7 @@ Defined in: [types.ts:341](https://github.com/isdk/json-repair.js/blob/8a4b9f675
 
 > **flags**: [`RepairFlag`](../type-aliases/RepairFlag.md)[]
 
-Defined in: [types.ts:343](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L343)
+Defined in: [types.ts:398](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L398)
 
 #### Inherited from
 
@@ -44,7 +44,7 @@ Defined in: [types.ts:343](https://github.com/isdk/json-repair.js/blob/8a4b9f675
 
 > **score**: [`CandidateScore`](CandidateScore.md)
 
-Defined in: [types.ts:350](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L350)
+Defined in: [types.ts:405](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L405)
 
 ***
 
@@ -52,7 +52,7 @@ Defined in: [types.ts:350](https://github.com/isdk/json-repair.js/blob/8a4b9f675
 
 > **start**: `number`
 
-Defined in: [types.ts:340](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L340)
+Defined in: [types.ts:395](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L395)
 
 #### Inherited from
 
@@ -64,7 +64,7 @@ Defined in: [types.ts:340](https://github.com/isdk/json-repair.js/blob/8a4b9f675
 
 > **text**: `string`
 
-Defined in: [types.ts:342](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L342)
+Defined in: [types.ts:397](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L397)
 
 #### Inherited from
 

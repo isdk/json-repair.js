@@ -6,7 +6,7 @@
 
 # Interface: CandidateScore
 
-Defined in: [types.ts:325](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L325)
+Defined in: [types.ts:377](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L377)
 
 How well one fragment fits the Schema. Compared in this order:
 `errors` ascending, then `requiredCovered`, `declaredCovered` descending,
@@ -24,7 +24,7 @@ a fragment with real data.
 
 > **declaredCovered**: `number`
 
-Defined in: [types.ts:328](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L328)
+Defined in: [types.ts:380](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L380)
 
 ***
 
@@ -32,7 +32,7 @@ Defined in: [types.ts:328](https://github.com/isdk/json-repair.js/blob/8a4b9f675
 
 > **errors**: `number`
 
-Defined in: [types.ts:326](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L326)
+Defined in: [types.ts:378](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L378)
 
 ***
 
@@ -40,7 +40,7 @@ Defined in: [types.ts:326](https://github.com/isdk/json-repair.js/blob/8a4b9f675
 
 > **requiredCovered**: `number`
 
-Defined in: [types.ts:327](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L327)
+Defined in: [types.ts:379](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L379)
 
 ***
 
@@ -48,7 +48,7 @@ Defined in: [types.ts:327](https://github.com/isdk/json-repair.js/blob/8a4b9f675
 
 > **schemaEchoKeys**: `number`
 
-Defined in: [types.ts:332](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L332)
+Defined in: [types.ts:387](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L387)
 
 How many of those undeclared keys are JSON Schema keywords - the echo signature.
 
@@ -58,6 +58,7 @@ How many of those undeclared keys are JSON Schema keywords - the echo signature.
 
 > **undeclaredKeys**: `number`
 
-Defined in: [types.ts:330](https://github.com/isdk/json-repair.js/blob/8a4b9f675fcc9cc7f5a0ac8155464db0ddead2c0/src/types.ts#L330)
+Defined in: [types.ts:385](https://github.com/isdk/json-repair.js/blob/3bc717ae3afc3542ac1294f0813b1f197cf6be19/src/types.ts#L385)
 
-Keys the Schema never declared. Reported, and used to rank only via `schemaEchoKeys`.
+Keys the Schema never declared, by name or by `patternProperties`. Reported, and used to
+rank only via `schemaEchoKeys`.
