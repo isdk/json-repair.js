@@ -43,7 +43,8 @@
   },
   "scripts": {
     "build-fast": "tsup",
-    "build": "pnpm run build-fast --dts-resolve --dts && pnpm run doc:md",
+    "build:lib": "tsup --dts-resolve --dts",
+    "build": "pnpm run build:lib && pnpm run doc:md",
     "clean": "rm -fr web docs dist",
     "doc": "typedoc --plugin none --out web",
     "doc:md": "typedoc --plugin typedoc-plugin-markdown --out docs",
@@ -58,7 +59,7 @@
     "release": "pnpm run style && pnpm run typecheck && pnpm test && pnpm run clean && pnpm run build && git add -f docs && (git diff --cached --quiet || git commit -m 'docs: update API docs') && pnpm dlx commit-and-tag-version -s",
     "release.links": "grep -q 'github.com///' CHANGELOG.md && { sed -i 's|github.com///|github.com/isdk/json-repair.js/|g' CHANGELOG.md; git add CHANGELOG.md; git commit -m 'docs(changelog): repair the links the release tool wrote'; } || true",
     "release.alpha": "pnpm run release -- --prerelease alpha",
-    "prepublishOnly": "pnpm run build"
+    "prepublishOnly": "pnpm run build:lib"
   },
   "dependencies": {
     "@apidevtools/json-schema-ref-parser": "^15.1.3",
