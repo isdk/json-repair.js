@@ -100,8 +100,12 @@ describe('package.json', () => {
     expect(pkg.engines.node).toBe('>=20.19')
   })
 
-  it('builds before it packs', () => {
-    // Without this, a publish from a dirty tree ships whatever `dist` happened to contain.
-    expect(pkg.scripts.prepublishOnly).toBe('pnpm run build')
+  it('builds the library before it packs, and leaves the docs to `release`', () => {
+    // Without a build here, a publish from a dirty tree ships whatever `dist` happened to contain.
+    expect(pkg.scripts.prepublishOnly).toBe('pnpm run build:lib')
+    // But the library only, not the whole `build`: `doc:md` writes `docs/`, which is generated for
+    // the repository and excluded from `files`, so running it at publish time regenerates pages
+    // nobody installs and rewrites every one of them, since TypeDoc links every source line.
+    expect(pkg.scripts.prepublishOnly).not.toContain('doc')
   })
 })
