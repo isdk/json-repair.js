@@ -6,7 +6,7 @@
 
 # Interface: LocatedJson
 
-Defined in: [types.ts:394](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/types.ts#L394)
+Defined in: [types.ts:394](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L394)
 
 A JSON region located inside a larger piece of text, given as offsets into that text so
 the caller can line it up against what the model actually returned.
@@ -21,7 +21,7 @@ the caller can line it up against what the model actually returned.
 
 > **end**: `number`
 
-Defined in: [types.ts:396](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/types.ts#L396)
+Defined in: [types.ts:396](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L396)
 
 ***
 
@@ -29,7 +29,7 @@ Defined in: [types.ts:396](https://github.com/isdk/json-repair.js/blob/a406a5a01
 
 > **flags**: [`RepairFlag`](../type-aliases/RepairFlag.md)[]
 
-Defined in: [types.ts:398](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/types.ts#L398)
+Defined in: [types.ts:398](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L398)
 
 ***
 
@@ -37,7 +37,7 @@ Defined in: [types.ts:398](https://github.com/isdk/json-repair.js/blob/a406a5a01
 
 > **start**: `number`
 
-Defined in: [types.ts:395](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/types.ts#L395)
+Defined in: [types.ts:395](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L395)
 
 ***
 
@@ -45,4 +45,4 @@ Defined in: [types.ts:395](https://github.com/isdk/json-repair.js/blob/a406a5a01
 
 > **text**: `string`
 
-Defined in: [types.ts:397](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/types.ts#L397)
+Defined in: [types.ts:397](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L397)

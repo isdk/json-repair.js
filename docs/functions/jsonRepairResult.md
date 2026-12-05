@@ -8,7 +8,7 @@
 
 > **jsonRepairResult**\<`T`\>(`input`, `schema?`, `options?`): `Promise`\<[`RepairResult`](../interfaces/RepairResult.md)\<`T`\>\>
 
-Defined in: [repair.ts:79](https://github.com/isdk/json-repair.js/blob/a406a5a01a7279b39d061b422322f7e88a4ce280/src/repair.ts#L79)
+Defined in: [repair.ts:79](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/repair.ts#L79)
 
 The same repair, plus what it noticed and what it had to give up.
 
