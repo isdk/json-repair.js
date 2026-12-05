@@ -190,6 +190,28 @@ export interface RepairOptions {
   dangling?: boolean
 
   /**
+   * How a member the model named but gave no value to comes out.
+   *
+   * `V:` with nothing behind it is a statement the model made - *this field, no value* - and
+   * the repair has to answer it with some shape. `'keep'` (default) leaves it as an empty
+   * string mid-document, exactly as the parse produced it; `'drop'` leaves the member out;
+   * `'null'` writes JSON's null. A member cut off at the end of the text (`{"V":`) is the same
+   * question one place over, and `'drop'` / `'null'` settle it too - `'keep'` leaves the key
+   * with nothing behind it, which `JSON.stringify` then hides.
+   *
+   * Two things this switch is not. It never touches an `""` the model wrote: that is content,
+   * and the document's own answer stands. And it does not decide whether a member exists -
+   * {@link RepairOptions.dangling} does that for text the output never finished. The two are
+   * read in that order: `dangling` decides whether the member is there, `emptyValue` decides
+   * what a member that is there and carries nothing looks like.
+   *
+   * Whichever is chosen, the decision is reported: `empty-value-created` or
+   * `empty-value-dropped`. The policy is applied once the answer has been chosen, so it never
+   * moves the choice between rival fragments - those are ranked as they parsed.
+   */
+  emptyValue?: EmptyValueMode
+
+  /**
    * Whether a record the Schema expects inside a list is read as one item: a single object
    * under a root `array` becomes `[object]`, and sibling records written side by side
    * (`{...} {...}`, or the same without braces) become the items of that list.
@@ -309,6 +331,9 @@ export type LiteralDialect = 'js' | 'python'
 /** How much a backslash is trusted as an escape. See {@link RepairOptions.escapes}. */
 export type EscapeMode = 'json5' | 'json' | 'raw'
 
+/** How a member that carries no value is expressed. See {@link RepairOptions.emptyValue}. */
+export type EmptyValueMode = 'keep' | 'drop' | 'null'
+
 export type RepairFlag =
   | 'markdown-fence'
   | 'prose-prefix'
@@ -341,6 +366,17 @@ export type RepairFlag =
   | 'invalid-escape'
   /** A key the output never finished was dropped; its text is in `discarded`. */
   | 'dangling-dropped'
+  /**
+   * A member the model named but left empty was given a value (see `emptyValue`). Where the
+   * value came from is what this says; {@link RepairFlag.empty-required} says what an empty
+   * value is worth, and both can be true of the same member.
+   */
+  | 'empty-value-created'
+  /**
+   * A member the model named but left empty was left out of the answer (see `emptyValue`).
+   * Its text is not in `discarded`: nothing the model wrote is gone, only the field itself.
+   */
+  | 'empty-value-dropped'
   /**
    * A key the level's effective `additionalProperties` forbids was dropped; its text is in
    * `discarded` too, so a strict Schema does not silently eat what the model wrote.

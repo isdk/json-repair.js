@@ -1,4 +1,4 @@
-import { RepairParser } from './parser.js'
+import { RepairParser, type EmptyMember } from './parser.js'
 import {
   discardedText,
   expectsArrayRoot,
@@ -22,6 +22,8 @@ interface Fragment {
   /** Text the parser dropped as an unfinished fragment. */
   dropped: string[]
   leftover: string
+  /** Members the region named and left empty (see {@link EmptyMember}). */
+  emptyMembers: readonly EmptyMember[]
 }
 
 interface Scored {
@@ -34,6 +36,8 @@ interface Scored {
   leftover: string[]
   /** What the fragment itself looks suspicious of (`empty-required`, ...). */
   suspicion: RepairFlag[]
+  /** Members this fragment named and left empty. */
+  emptyMembers: readonly EmptyMember[]
 }
 
 /**
@@ -98,14 +102,26 @@ export async function jsonRepairResult<T = any>(
       ...(fragment.leftover ? [fragment.leftover] : []),
     ]
     throwOnDiscard(discarded, options)
-    const flags = [...fragment.flags]
+    const flags = new Set<RepairFlag>(fragment.flags)
+    // What the answer is worth is reported the same way whether the text needed rescuing or
+    // not: `empty-required` is a content failure, and strictly valid JSON can carry one.
+    for (const flag of scoreCandidate(fragment.value, walker).flags)
+      flags.add(flag)
+    // A field the model named without a value is settled here, not in the parser, and the
+    // validation below describes the answer the caller actually gets.
+    for (const flag of settleEmptyMembers(
+      fragment.value,
+      fragment.emptyMembers,
+      options
+    ))
+      flags.add(flag)
     // An echoed Schema is a content failure, not a syntax one: it parses perfectly and the
     // caller still wants to know the model reproduced the form instead of filling it in. The
     // value is left exactly as it parsed - a flag is a report, not a repair.
-    if (looksLikeSchemaEcho(fragment.value)) flags.push('schema-echo-detected')
+    if (looksLikeSchemaEcho(fragment.value)) flags.add('schema-echo-detected')
     return {
       value: fragment.value,
-      flags,
+      flags: [...flags],
       errors: validateValue(fragment.value, walker),
       candidates: [],
       discarded: options.onDiscard === 'ignore' ? [] : discarded,
@@ -124,6 +140,8 @@ export async function jsonRepairResult<T = any>(
     const discarded: string[] = []
     if (value !== null && typeof value === 'object')
       flags.add('implicit-structure')
+    for (const flag of settleEmptyMembers(value, parser.emptyMembers, options))
+      flags.add(flag)
     const tail = parser.remainder.trim()
     if (tail) {
       flags.add('trailing-chatter')
@@ -155,6 +173,7 @@ export async function jsonRepairResult<T = any>(
         ...(fragment.leftover ? [fragment.leftover] : []),
       ],
       suspicion: flags,
+      emptyMembers: fragment.emptyMembers,
     }
   })
 
@@ -199,6 +218,16 @@ export async function jsonRepairResult<T = any>(
     ...chosen.leftover,
   ]
   throwOnDiscard(discarded, options)
+  // Settled on the winner only, and after the ranking: the score that chose between fragments
+  // describes each fragment as it parsed, and a switch about how an empty field is written
+  // must not be the reason a different fragment won.
+  for (const flag of settleEmptyMembers(
+    chosen.value,
+    chosen.emptyMembers,
+    options
+  ))
+    flags.add(flag)
+  chosen.errors = validateValue(chosen.value, walker)
 
   return {
     value: chosen.value,
@@ -222,6 +251,7 @@ function repairFragment(
 ): Fragment {
   const parser = new RepairParser(walker, options)
   let value = parser.parse(text)
+  let emptyMembers = parser.emptyMembers
   if (
     options.wrapArrays !== false &&
     expectsArrayRoot(walker) &&
@@ -229,12 +259,74 @@ function repairFragment(
     !Array.isArray(value)
   ) {
     value = [value]
+    // The wrap happened outside the parser, so the paths it recorded start one level too
+    // high: this record is item 0 of the list the Schema declared.
+    emptyMembers = emptyMembers.map((member) => ({
+      ...member,
+      path: [0, ...member.path],
+    }))
   }
   const leftover = parser.remainder.trim()
   const flags = [...parser.flags]
   if (leftover && !flags.includes('dangling-dropped'))
     flags.push('unparsed-tail')
-  return { value, flags, dropped: [...parser.droppedText], leftover }
+  return {
+    value,
+    flags,
+    dropped: [...parser.droppedText],
+    leftover,
+    emptyMembers,
+  }
+}
+
+/**
+ * Gives every member the model named without a value the shape the caller asked for, and says
+ * which shape that was.
+ *
+ * Deliberately applied to the finished answer rather than during parsing, and deliberately not
+ * listed in `discarded`: an empty member holds no content, so dropping it loses nothing the
+ * model wrote - and listing it would make `onDiscard: 'throw'` throw on a drop the caller
+ * asked for itself.
+ *
+ * `null` is written even where the Schema does not allow it. Whether that trade is allowed is
+ * the consumer's contract, not this library's veto; `errors` reports what it cost.
+ *
+ * @returns the flag the policy raised, if any.
+ */
+function settleEmptyMembers(
+  value: any,
+  members: readonly EmptyMember[],
+  options: RepairOptions
+): RepairFlag[] {
+  if (members.length === 0) return []
+  const mode = options.emptyValue ?? 'keep'
+  const flags = new Set<RepairFlag>()
+  for (const member of members) {
+    const holder = member.path.reduce<any>(
+      (node, segment) =>
+        node !== null && typeof node === 'object' ? node[segment] : undefined,
+      value
+    )
+    if (holder === null || typeof holder !== 'object') continue
+    if (mode === 'drop') {
+      if (!Object.hasOwn(holder, member.key)) continue
+      delete holder[member.key]
+      flags.add('empty-value-dropped')
+      continue
+    }
+    if (mode === 'null') {
+      // The key is already an own data property, so this cannot reach the prototype the way
+      // writing `__proto__` into a fresh object would.
+      holder[member.key] = null
+      flags.add('empty-value-created')
+      continue
+    }
+    // `keep`: the member keeps what the parse made it. The report says only where a value was
+    // really manufactured; a key the text ran out behind has no value behind it, and
+    // `truncated-candidate` already says so.
+    if (member.created) flags.add('empty-value-created')
+  }
+  return [...flags]
 }
 
 /**

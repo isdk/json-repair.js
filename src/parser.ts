@@ -34,6 +34,28 @@ const KEY_PATTERN = new RegExp(
 )
 
 /**
+ * A member the input named and left empty: where it lives, and whether the parse wrote a
+ * value into it.
+ *
+ * The parser records these rather than deciding what they should hold. The shape of an absent
+ * value is the caller's call ({@link RepairOptions.emptyValue}), and the answer has to be
+ * settled once the fragment has won - deciding it during parsing would change how rival
+ * fragments score.
+ */
+export interface EmptyMember {
+  /** The path of the object holding the member, as the Schema sees it. */
+  path: JSONPath
+  /** The member's name, after `keyMatching` mapped it to the declared one. */
+  key: string
+  /**
+   * Whether a value was written into the member (`V:` closed by `}` gives `''`, so `true`) or
+   * whether the input simply ran out behind the key (`{"V":` leaves a key with nothing behind
+   * it, so `false`).
+   */
+  created: boolean
+}
+
+/**
  * A state-machine based parser that repairs and extracts structured data from broken JSON strings.
  * It uses a JSON Schema to guide the parsing process, especially for handling ambiguous or missing syntax.
  */
@@ -50,6 +72,8 @@ export class RepairParser {
    * never goes away silently.
    */
   private dropped: string[] = []
+  /** Members the input named and left empty (see {@link EmptyMember}). */
+  private emptyList: EmptyMember[] = []
   private readonly commentStyles: CommentStyle[]
   private readonly literalDialects: LiteralDialect[]
 
@@ -91,6 +115,14 @@ export class RepairParser {
     return this.dropped
   }
 
+  /**
+   * The members the last {@link parse} call named and left empty, in the order they were read.
+   * See {@link EmptyMember}.
+   */
+  get emptyMembers(): readonly EmptyMember[] {
+    return this.emptyList
+  }
+
   /** How the last {@link parse} call read the document (see {@link RepairFlag}). */
   get flags(): ReadonlySet<RepairFlag> {
     return this.readFlags
@@ -115,6 +147,7 @@ export class RepairParser {
     this.cachedDeclaredKeys = []
     this.readFlags.clear()
     this.dropped = []
+    this.emptyList = []
     return this.consumeValue()
   }
 
@@ -555,11 +588,22 @@ export class RepairParser {
       if (this.peek() === ':') this.consumeChar(':')
 
       this.pathStack.push(property)
+      const valueStart = this.pos
       try {
         const val = this.consumeValue()
         if (this.pos !== lastPos || (val !== undefined && val !== '')) {
           if (this.walker.allowsProperty(parentPath, property)) {
             RepairParser.setOwn(obj, property, val)
+            // Nothing but separators between the colon and wherever the value stopped means the
+            // model named this field and gave it no value. What shape that takes is the
+            // caller's call, so the member is written as parsed and recorded for the decision
+            // to be settled later - see {@link EmptyMember}.
+            if (this.input.slice(valueStart, this.pos).trim() === '')
+              this.emptyList.push({
+                path: parentPath,
+                key: property,
+                created: val !== undefined,
+              })
           } else {
             // The level's `additionalProperties` forbids keys it does not declare, so the
             // member does not belong in the answer. Dropping it is what makes the value fit

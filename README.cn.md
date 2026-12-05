@@ -193,7 +193,7 @@ renderValidatorErrors(errors, 6)
 
 重试也看不见占位符。`"name": ""` 满足 schema，让模型去修一个它并不存在的错误，它只会再写一遍，
 所以修复过程自己会点名：`empty-required`（必填字符串留空）、`schema-echo-detected`（把 schema 原样抄回来当答案，抄得完全合法也会点名）、
-`ambiguous-candidates`（两个片段同样合规）、`coerced-text-dropped`（强制转换保留了值的一部分，舍掉了它周围的文本）。修复过程做过的每个决定都在 `flags` 里（完整列表见 [API 文档](https://github.com/isdk/json-repair.js/blob/main/docs/type-aliases/RepairFlag.md) 里的 `RepairFlag`），
+`ambiguous-candidates`（两个片段同样合规）、`coerced-text-dropped`（强制转换保留了值的一部分，舍掉了它周围的文本）、`empty-value-created` / `empty-value-dropped`（模型点名却留空的字段，是被造出了值，还是被略去 —— 见 `emptyValue`）。修复过程做过的每个决定都在 `flags` 里（完整列表见 [API 文档](https://github.com/isdk/json-repair.js/blob/main/docs/type-aliases/RepairFlag.md) 里的 `RepairFlag`），
 因此接受、重试还是换更大的模型，是依据证据决定，而不是因为“它解析成功了”。
 
 ## 🧭 属性边界是如何判定的
@@ -297,6 +297,7 @@ renderValidatorErrors(errors, 6)
 | `onDiscard` | `'report'` | `'throw'`：只要修复过程中丢弃了散文、落选片段，或某个值吞下的一句话就直接失败；`'ignore'`：丢弃且不在 `RepairResult.discarded` 里列出。 |
 | `wrapArrays` | `true` | schema 期待位于列表内部的记录是否按元素读取：数组 schema 下的 `{ name: Ada }` 会变成 `[{ name: 'Ada' }]`，并排书写的多条记录会成为该列表的元素。设为 `false` 则保留文档原样，代价是该记录的键不再按 `items` 解析（不再强制类型，值可能粘连）。 |
 | `dangling` | `true` | 丢弃输出被截断时留下的键或分隔符（`{"a": 1, "b"` → `{ a: 1 }`），残片会列入 `discarded` 并带上 `dangling-dropped` 标记。设为 `false` 则把残片留在前面的字段里。丢弃不会中断解析：右花括号之后的那条记录仍会被读取，因此在声明了列表的 Schema 下，`{"a": 1, "b"} {"c": 2}` 会得到 `[{ a: 1 }, { c: 2 }]`；没有这条声明时两条记录是互相竞争的片段，失败的一方进入 `discarded` 而不是被合并进来。 |
+| `emptyValue` | `'keep'` | 模型点名了、却没给值的字段，最后长成什么样：`'keep'` 写一个空值（`{ V: }` → `{ V: '' }`），`'drop'` 不写这个字段，`'null'` 写 JSON 的 null。`"V":`（同一个问题出现在文本末尾）也归它管 —— 那里 `'keep'` 会留下一个空无一物的键，而 `JSON.stringify` 会把它藏起来。它不碰模型自己写的 `""`，也绝不会为模型从未提到的键造出值。`dangling` 决定“输出没写完的字段”是否存在，本开关决定“存在却不含值的字段”长什么样。结果会带 `empty-value-created` 或 `empty-value-dropped` 标记；这样被丢弃的空字段不列入 `discarded`，因为它没带走任何内容。 |
 | `literals` | `true` | 哪些未加引号的裸 token 按另一种语言的字面量读取：`'python'`（`True`/`False`/`None`）、`'js'`（`undefined`）、`true` 两者都读、`false` 或 `[]` 都不读。该路径上 schema 声明了类型时以 schema 为准；加引号的 `"True"` 永远是字符串。 |
 | `comments` | `false` | 成员之间会跳过哪些注释风格：`'line'`（`//`）、`'block'`（`/* */`，且必须闭合）、`'hash'`（`#`）、`true` 三者全开。字符串内部与裸 token 内部永远不会被识别为注释，因此任何设置下 `https://x` 与 `#123` 都安全；在应当出现值的位置（`:` 之后）也不会识别注释——那里的文本属于模型，可能带注释形状并落入值中；一旦如此，修复会以 `comment-in-value` 点名。 |
 | `unescapedQuotes` | `'keep'` | 模型漏写引号时，引号值在哪里结束：`'declared'` 以引号之后 schema 声明过的成员作为锚点，`'lookahead'` 仅凭文本形状判断，`'keep'` 不做任何推断。 |
