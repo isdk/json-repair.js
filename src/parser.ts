@@ -455,6 +455,23 @@ export class RepairParser {
     return at
   }
 
+  /**
+   * Where the token after a run of member separators begins, looking past each separator and
+   * the gap behind it. Does not move the parser.
+   *
+   * The boundary question is asked of the separator, not of one character: a run carries no
+   * more meaning than one comma, and asking it one comma at a time makes every comma but the
+   * last one look like content.
+   */
+  private endOfSeparatorRun(startPos: number): number {
+    let at = startPos
+    for (;;) {
+      const next = this.nextMemberPos(at)
+      if (this.input[next] !== ',') return next
+      at = next + 1
+    }
+  }
+
   /** Consumes to (not including) the next newline, or to the end of the input. */
   private skipToLineEnd(): boolean {
     const newline = this.input.indexOf('\n', this.pos)
@@ -998,10 +1015,12 @@ export class RepairParser {
 
     if (char === ',') {
       if (currentIsArray) return true
-      // What follows the comma decides, and "follows" means after the gap: with
-      // `comments` on, a comment written after the comma is not part of the text in front of
-      // it. With the default (no styles) the gap is whitespace only, as before.
-      const after = this.nextMemberPos(this.pos + 1)
+      // What follows the separator decides, and a run of separators is one separator: asked
+      // about the comma alone, the first comma of `{ V: ,, }` is answered by another comma,
+      // which is not a key - so the separator ended up inside the value (issue #5). And
+      // "follows" means past the gap: with `comments` on, a comment written after the comma is
+      // not part of the text in front of it.
+      const after = this.endOfSeparatorRun(this.pos)
       const remaining = this.input.slice(after)
       if (/^[}\]]/.test(remaining)) return true
       // A comma that closes the last entry of an implicit (brace-less) object ends the
