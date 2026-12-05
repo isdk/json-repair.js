@@ -8,7 +8,7 @@
 
 > `const` **KEY\_SEPARATORS**: readonly `string`[]
 
-Defined in: [options.ts:44](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/options.ts#L44)
+Defined in: [options.ts:44](https://github.com/isdk/json-repair.js/blob/main/src/options.ts#L44)
 
 The characters that count as a word separator when the `separators` form is on.
 camelCase is not in this list: it writes the boundary as a letter-case change, which only a

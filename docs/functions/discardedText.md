@@ -8,7 +8,7 @@
 
 > **discardedText**(`text`, `chosen`, `others`): `object`
 
-Defined in: [locate.ts:230](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/locate.ts#L230)
+Defined in: [locate.ts:230](https://github.com/isdk/json-repair.js/blob/main/src/locate.ts#L230)
 
 What the repair threw away around a chosen region: the prose between and around the JSON
 regions (with offsets, so the caller can tell prefix from trailing chatter), and the

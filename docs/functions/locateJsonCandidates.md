@@ -8,7 +8,7 @@
 
 > **locateJsonCandidates**(`text`, `walker?`): [`LocatedJson`](../interfaces/LocatedJson.md)[]
 
-Defined in: [locate.ts:52](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/locate.ts#L52)
+Defined in: [locate.ts:52](https://github.com/isdk/json-repair.js/blob/main/src/locate.ts#L52)
 
 ## Parameters
 

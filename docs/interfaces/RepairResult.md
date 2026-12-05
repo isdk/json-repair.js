@@ -6,7 +6,7 @@
 
 # Interface: RepairResult\<T\>
 
-Defined in: [types.ts:420](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L420)
+Defined in: [types.ts:420](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L420)
 
 Everything a repair produced: the value, what was noticed about the input, what still
 fails against the Schema, and what was discarded to get there.
@@ -23,7 +23,7 @@ fails against the Schema, and what was discarded to get there.
 
 > **candidates**: [`JsonCandidate`](JsonCandidate.md)[]
 
-Defined in: [types.ts:424](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L424)
+Defined in: [types.ts:424](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L424)
 
 ***
 
@@ -31,7 +31,7 @@ Defined in: [types.ts:424](https://github.com/isdk/json-repair.js/blob/221f84487
 
 > **discarded**: `string`[]
 
-Defined in: [types.ts:425](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L425)
+Defined in: [types.ts:425](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L425)
 
 ***
 
@@ -39,7 +39,7 @@ Defined in: [types.ts:425](https://github.com/isdk/json-repair.js/blob/221f84487
 
 > **errors**: [`ValidationError`](ValidationError.md)[]
 
-Defined in: [types.ts:423](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L423)
+Defined in: [types.ts:423](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L423)
 
 ***
 
@@ -47,7 +47,7 @@ Defined in: [types.ts:423](https://github.com/isdk/json-repair.js/blob/221f84487
 
 > **flags**: [`RepairFlag`](../type-aliases/RepairFlag.md)[]
 
-Defined in: [types.ts:422](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L422)
+Defined in: [types.ts:422](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L422)
 
 ***
 
@@ -55,4 +55,4 @@ Defined in: [types.ts:422](https://github.com/isdk/json-repair.js/blob/221f84487
 
 > **value**: `T`
 
-Defined in: [types.ts:421](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/types.ts#L421)
+Defined in: [types.ts:421](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L421)

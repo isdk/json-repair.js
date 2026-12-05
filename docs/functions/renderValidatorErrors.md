@@ -8,7 +8,7 @@
 
 > **renderValidatorErrors**(`errors`, `limit?`): `string`
 
-Defined in: [validate.ts:43](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/validate.ts#L43)
+Defined in: [validate.ts:43](https://github.com/isdk/json-repair.js/blob/main/src/validate.ts#L43)
 
 Renders validation errors the way a repair prompt needs them: one `path: message` line
 each, short enough that a 360M-parameter model still follows it. Paths point at the field,

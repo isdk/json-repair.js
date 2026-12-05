@@ -8,7 +8,7 @@
 
 > **findImplicitRecordRegion**(`text`, `walker`): [`LocatedJson`](../interfaces/LocatedJson.md) \| `undefined`
 
-Defined in: [locate.ts:85](https://github.com/isdk/json-repair.js/blob/221f84487991c55805e229803df7a63bf055bb23/src/locate.ts#L85)
+Defined in: [locate.ts:85](https://github.com/isdk/json-repair.js/blob/main/src/locate.ts#L85)
 
 Where a record that has no braces at all starts, when prose sits in front of it:
 `Here you go:\nname: Noah, age: 30`. The only thing that can tell `name` is a key rather
