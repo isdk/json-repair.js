@@ -32,3 +32,5 @@ dev.md
 *.sln
 *.sw?
 coverage/
+tmp.*
+temp.*
