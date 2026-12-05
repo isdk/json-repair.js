@@ -45,12 +45,13 @@ const KEY_PATTERN = new RegExp(
 export interface EmptyMember {
   /** The path of the object holding the member, as the Schema sees it. */
   path: JSONPath
-  /** The member's name, after `keyMatching` mapped it to the declared one. */
-  key: string
+  /** The member's name: the key a level declares, or the index of a list element. */
+  key: string | number
   /**
    * Whether a value was written into the member (`V:` closed by `}` gives `''`, so `true`) or
    * whether the input simply ran out behind the key (`{"V":` leaves a key with nothing behind
-   * it, so `false`).
+   * it, so `false`). An empty list element counts as written: the position itself is something
+   * the repair made.
    */
   created: boolean
 }
@@ -697,7 +698,6 @@ export class RepairParser {
     if (!implicit) this.consumeChar('[')
     this.skipMemberGap()
 
-    let index = 0
     while (this.pos < this.input.length) {
       this.skipMemberGap()
       // A closing bracket does not end the list when the Schema expects records and the
@@ -711,12 +711,26 @@ export class RepairParser {
       }
       if (this.peek() === '}') break
       const lastPos = this.pos
-      this.pathStack.push(index)
+      const listPath = [...this.pathStack]
+      const at = arr.length
+      this.pathStack.push(at)
+      let filled = false
       try {
         const val = this.consumeValue()
         if (this.pos !== lastPos) {
           arr.push(val)
-          index++
+          filled = true
+        } else if (this.peek() === ',') {
+          // The separator said an element belongs here and the text gave it nothing. Whether a
+          // cursor moved is not the same question as whether an element exists, and reading it
+          // as if it were collapsed the list: every element behind the gap moved down an index,
+          // and nothing was reported. The position is the information, so it is created here -
+          // the shape that goes in it is settled with the rest of the answer. `null` holds it
+          // meanwhile: an element has no captured text to keep the way a member does, and `''`
+          // would be indistinguishable from one the model wrote (issue #4).
+          this.emptyList.push({ path: listPath, key: at, created: true })
+          arr.push(null)
+          filled = true
         }
       } finally {
         this.pathStack.pop()
@@ -726,7 +740,9 @@ export class RepairParser {
         this.consumeChar(',')
         this.skipMemberGap()
       }
-      if (this.pos === lastPos) break
+      // Neither an element nor the separator in front of the next one was read: the list has
+      // stopped making sense.
+      if (!filled && this.pos === lastPos) break
     }
     return arr
   }

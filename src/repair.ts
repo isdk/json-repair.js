@@ -291,6 +291,10 @@ function repairFragment(
  * `null` is written even where the Schema does not allow it. Whether that trade is allowed is
  * the consumer's contract, not this library's veto; `errors` reports what it cost.
  *
+ * A list element is the same decision one level down (issue #4): the parser created the
+ * position so the elements behind it kept their index, and `'drop'` is the one mode that moves
+ * them - it removes the slot, which is what the repair used to do silently.
+ *
  * @returns the flag the policy raised, if any.
  */
 function settleEmptyMembers(
@@ -301,7 +305,9 @@ function settleEmptyMembers(
   if (members.length === 0) return []
   const mode = options.emptyValue ?? 'keep'
   const flags = new Set<RepairFlag>()
-  for (const member of members) {
+  // Back to front: a dropped element shifts the ones behind it, and the recorded indices are
+  // the ones the parse wrote.
+  for (const member of [...members].reverse()) {
     const holder = member.path.reduce<any>(
       (node, segment) =>
         node !== null && typeof node === 'object' ? node[segment] : undefined,
@@ -310,7 +316,9 @@ function settleEmptyMembers(
     if (holder === null || typeof holder !== 'object') continue
     if (mode === 'drop') {
       if (!Object.hasOwn(holder, member.key)) continue
-      delete holder[member.key]
+      if (Array.isArray(holder) && typeof member.key === 'number')
+        holder.splice(member.key, 1)
+      else delete holder[member.key]
       flags.add('empty-value-dropped')
       continue
     }

@@ -69,7 +69,9 @@ describe('a run of separators', () => {
 
   it('does not discard the separators it made structural', async () => {
     for (const input of ['{ V: ,, }', '{ a: x,, }', '{ V: ,, b: 2 }']) {
-      const result = await jsonRepairResult(input, typed, { onDiscard: 'throw' })
+      const result = await jsonRepairResult(input, typed, {
+        onDiscard: 'throw',
+      })
       expect(result.discarded).toEqual([])
     }
   })
