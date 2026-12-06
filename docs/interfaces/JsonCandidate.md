@@ -6,7 +6,7 @@
 
 # Interface: JsonCandidate
 
-Defined in: [types.ts:404](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L404)
+Defined in: [types.ts:446](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L446)
 
 A JSON fragment found in the input text, with the score it earned against the Schema.
 
@@ -20,7 +20,7 @@ A JSON fragment found in the input text, with the score it earned against the Sc
 
 > **end**: `number`
 
-Defined in: [types.ts:396](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L396)
+Defined in: [types.ts:438](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L438)
 
 #### Inherited from
 
@@ -32,7 +32,7 @@ Defined in: [types.ts:396](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **flags**: [`RepairFlag`](../type-aliases/RepairFlag.md)[]
 
-Defined in: [types.ts:398](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L398)
+Defined in: [types.ts:440](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L440)
 
 #### Inherited from
 
@@ -44,7 +44,7 @@ Defined in: [types.ts:398](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **score**: [`CandidateScore`](CandidateScore.md)
 
-Defined in: [types.ts:405](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L405)
+Defined in: [types.ts:447](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L447)
 
 ***
 
@@ -52,7 +52,7 @@ Defined in: [types.ts:405](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **start**: `number`
 
-Defined in: [types.ts:395](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L395)
+Defined in: [types.ts:437](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L437)
 
 #### Inherited from
 
@@ -64,7 +64,7 @@ Defined in: [types.ts:395](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **text**: `string`
 
-Defined in: [types.ts:397](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L397)
+Defined in: [types.ts:439](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L439)
 
 #### Inherited from
 

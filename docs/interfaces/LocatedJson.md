@@ -6,7 +6,7 @@
 
 # Interface: LocatedJson
 
-Defined in: [types.ts:394](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L394)
+Defined in: [types.ts:436](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L436)
 
 A JSON region located inside a larger piece of text, given as offsets into that text so
 the caller can line it up against what the model actually returned.
@@ -21,7 +21,7 @@ the caller can line it up against what the model actually returned.
 
 > **end**: `number`
 
-Defined in: [types.ts:396](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L396)
+Defined in: [types.ts:438](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L438)
 
 ***
 
@@ -29,7 +29,7 @@ Defined in: [types.ts:396](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **flags**: [`RepairFlag`](../type-aliases/RepairFlag.md)[]
 
-Defined in: [types.ts:398](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L398)
+Defined in: [types.ts:440](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L440)
 
 ***
 
@@ -37,7 +37,7 @@ Defined in: [types.ts:398](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **start**: `number`
 
-Defined in: [types.ts:395](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L395)
+Defined in: [types.ts:437](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L437)
 
 ***
 
@@ -45,4 +45,4 @@ Defined in: [types.ts:395](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **text**: `string`
 
-Defined in: [types.ts:397](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L397)
+Defined in: [types.ts:439](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L439)

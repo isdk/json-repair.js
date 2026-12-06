@@ -111,6 +111,39 @@ A broken key with a value after it is syntax to repair, not a fragment, and is l
 
 ***
 
+### emptyValue?
+
+> `optional` **emptyValue?**: [`EmptyValueMode`](../type-aliases/EmptyValueMode.md)
+
+Defined in: [types.ts:218](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L218)
+
+How a member the model named but gave no value to comes out.
+
+`V:` with nothing behind it is a statement the model made - *this field, no value* - and
+the repair has to answer it with some shape. `'keep'` (default) leaves it as an empty
+string mid-document, exactly as the parse produced it; `'drop'` leaves the member out;
+`'null'` writes JSON's null. A member cut off at the end of the text (`{"V":`) is the same
+question one place over, and `'drop'` / `'null'` settle it too - `'keep'` leaves the key
+with nothing behind it, which `JSON.stringify` then hides.
+
+Two things this switch is not. It never touches an `""` the model wrote: that is content,
+and the document's own answer stands. And it does not decide whether a member exists -
+[RepairOptions.dangling](#dangling) does that for text the output never finished. The two are
+read in that order: `dangling` decides whether the member is there, `emptyValue` decides
+what a member that is there and carries nothing looks like.
+
+Whichever is chosen, the decision is reported: `empty-value-created` or
+`empty-value-dropped`, and the members it was made about in
+[RepairResult.emptyMembers](RepairResult.md#emptymembers). The policy is applied once the answer has been chosen,
+so it never moves the choice between rival fragments - those are ranked as they parsed.
+
+One setting for the whole document is all this can say. A caller whose policy is per member
+- the empty shape the declared type implies - reads the list and settles the rest itself,
+because the shape it wants lives with the Schema and this library does not own that
+argument.
+
+***
+
 ### escapes?
 
 > `optional` **escapes?**: [`EscapeMode`](../type-aliases/EscapeMode.md)
@@ -199,7 +232,7 @@ Emits `non-json-literal`.
 
 > `optional` **locate?**: `boolean`
 
-Defined in: [types.ts:216](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L216)
+Defined in: [types.ts:244](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L244)
 
 Whether to look for the JSON inside the input text first.
 
@@ -217,7 +250,7 @@ Input that already parses as JSON is never touched either way.
 
 > `optional` **onDiscard?**: `"throw"` \| `"report"` \| `"ignore"`
 
-Defined in: [types.ts:245](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L245)
+Defined in: [types.ts:273](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L273)
 
 What to do with text the repair dropped on the floor (prose, fences, losing fragments).
 
@@ -232,7 +265,7 @@ What to do with text the repair dropped on the floor (prose, fences, losing frag
 
 > `optional` **onMultiple?**: `"best"` \| `"last"` \| `"first"` \| `"throw"`
 
-Defined in: [types.ts:235](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L235)
+Defined in: [types.ts:263](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L263)
 
 How to choose when the input contains more than one JSON fragment.
 
@@ -302,7 +335,7 @@ and only a quoted value it could not close comes here. Emits `unescaped-quote-in
 
 > `optional` **wrapArrays?**: `boolean`
 
-Defined in: [types.ts:203](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L203)
+Defined in: [types.ts:231](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L231)
 
 Whether a record the Schema expects inside a list is read as one item: a single object
 under a root `array` becomes `[object]`, and sibling records written side by side

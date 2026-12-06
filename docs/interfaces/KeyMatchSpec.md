@@ -6,7 +6,7 @@
 
 # Interface: KeyMatchSpec
 
-Defined in: [types.ts:290](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L290)
+Defined in: [types.ts:318](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L318)
 
 `keyMatching` spelled out: the forms in force, which characters count as a separator, and
 the alternative names the Schema declares under keywords this library does not read.
@@ -17,7 +17,7 @@ the alternative names the Schema declares under keywords this library does not r
 
 > `optional` **aliases?**: `Record`\<`string`, readonly `string`[]\>
 
-Defined in: [types.ts:300](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L300)
+Defined in: [types.ts:328](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L328)
 
 Canonical declared property name -> other names the document may use for it.
 
@@ -27,7 +27,7 @@ Canonical declared property name -> other names the document may use for it.
 
 > `optional` **forms?**: `boolean` \| readonly [`KeyMatchForm`](../type-aliases/KeyMatchForm.md)[]
 
-Defined in: [types.ts:292](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L292)
+Defined in: [types.ts:320](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L320)
 
 Which spelling differences are not differences. `true` takes every form, `false`/`[]` none.
 
@@ -37,7 +37,7 @@ Which spelling differences are not differences. `true` takes every form, `false`
 
 > `optional` **separators?**: readonly `string`[]
 
-Defined in: [types.ts:298](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L298)
+Defined in: [types.ts:326](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L326)
 
 The characters that count as a word separator when the `separators` form is on.
 Default: [KEY\_SEPARATORS](../variables/KEY_SEPARATORS.md). A caller with its own separator set passes it, so the

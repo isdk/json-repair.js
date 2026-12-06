@@ -6,7 +6,7 @@
 
 # Interface: CandidateScore
 
-Defined in: [types.ts:377](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L377)
+Defined in: [types.ts:419](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L419)
 
 How well one fragment fits the Schema. Compared in this order:
 `errors` ascending, then `requiredCovered`, `declaredCovered` descending,
@@ -24,7 +24,7 @@ a fragment with real data.
 
 > **declaredCovered**: `number`
 
-Defined in: [types.ts:380](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L380)
+Defined in: [types.ts:422](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L422)
 
 ***
 
@@ -32,7 +32,7 @@ Defined in: [types.ts:380](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **errors**: `number`
 
-Defined in: [types.ts:378](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L378)
+Defined in: [types.ts:420](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L420)
 
 ***
 
@@ -40,7 +40,7 @@ Defined in: [types.ts:378](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **requiredCovered**: `number`
 
-Defined in: [types.ts:379](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L379)
+Defined in: [types.ts:421](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L421)
 
 ***
 
@@ -48,7 +48,7 @@ Defined in: [types.ts:379](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **schemaEchoKeys**: `number`
 
-Defined in: [types.ts:387](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L387)
+Defined in: [types.ts:429](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L429)
 
 How many of those undeclared keys are JSON Schema keywords - the echo signature.
 
@@ -58,7 +58,7 @@ How many of those undeclared keys are JSON Schema keywords - the echo signature.
 
 > **undeclaredKeys**: `number`
 
-Defined in: [types.ts:385](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L385)
+Defined in: [types.ts:427](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L427)
 
 Keys the Schema never declared, by name or by `patternProperties`. Reported, and used to
 rank only via `schemaEchoKeys`.

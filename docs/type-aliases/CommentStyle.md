@@ -8,6 +8,6 @@
 
 > **CommentStyle** = `"line"` \| `"block"` \| `"hash"`
 
-Defined in: [types.ts:304](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L304)
+Defined in: [types.ts:332](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L332)
 
 A comment style. See [RepairOptions.comments](../interfaces/RepairOptions.md#comments).

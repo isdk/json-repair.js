@@ -8,7 +8,7 @@
 
 > **KeyMatchForm** = `"case"` \| `"separators"`
 
-Defined in: [types.ts:284](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L284)
+Defined in: [types.ts:312](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L312)
 
 A difference in how a declared property name is spelled that `keyMatching` may be told to
 ignore. Named one at a time because a caller that owns a key grammar buys these separately:

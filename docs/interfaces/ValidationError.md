@@ -6,7 +6,7 @@
 
 # Interface: ValidationError
 
-Defined in: [types.ts:411](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L411)
+Defined in: [types.ts:453](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L453)
 
 A JSON Schema violation, located by path so it can be handed back to a model verbatim.
 
@@ -16,7 +16,7 @@ A JSON Schema violation, located by path so it can be handed back to a model ver
 
 > **message**: `string`
 
-Defined in: [types.ts:413](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L413)
+Defined in: [types.ts:455](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L455)
 
 ***
 
@@ -24,4 +24,4 @@ Defined in: [types.ts:413](https://github.com/isdk/json-repair.js/blob/main/src/
 
 > **path**: [`JSONPath`](../type-aliases/JSONPath.md)
 
-Defined in: [types.ts:412](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L412)
+Defined in: [types.ts:454](https://github.com/isdk/json-repair.js/blob/main/src/types.ts#L454)

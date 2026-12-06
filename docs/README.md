@@ -44,7 +44,7 @@ Standard `json-repair` libraries only fix syntax. **@isdk/json-repair** uses you
 - **Prototype-Safe Output**: keys such as `__proto__` or `constructor` are stored as own data properties, exactly as `JSON.parse` leaves them.
 - **Locates the JSON First**: Markdown fences, `Sure! Here is the JSON:` preambles and trailing chatter are found and set aside — quote-aware, so a fence that lives _inside_ a string value survives.
 - **Structure Is Split and Merged**: records written side by side under an `array` Schema become items; when a reply holds several fragments, the one that fits the Schema best wins.
-- **Diagnostics, Not Only a Value**: `jsonRepairResult()` reports what it noticed (`flags`), what still fails (`errors`, ready to feed a retry), what it chose between (`candidates`) and what it threw away (`discarded`).
+- **Diagnostics, Not Only a Value**: `jsonRepairResult()` reports what it noticed (`flags`), what still fails (`errors`, ready to feed a retry), what it chose between (`candidates`), what it threw away (`discarded`), and which members it settled (`emptyMembers`).
 - **Performance**: Support for reusing `SchemaWalker` instances for high-throughput batch processing.
 
 ## 📦 Installation
@@ -190,10 +190,8 @@ the value:
 ```typescript
 import { jsonRepairResult, renderValidatorErrors } from '@isdk/json-repair'
 
-const { value, errors, flags, candidates, discarded } = await jsonRepairResult(
-  reply,
-  schema
-)
+const { value, errors, flags, candidates, discarded, emptyMembers } =
+  await jsonRepairResult(reply, schema)
 
 flags
 // ['markdown-fence', 'prose-prefix', 'empty-required']
@@ -212,9 +210,25 @@ know — an answer that is well formed and wrong.
 A retry cannot see a placeholder either. `"name": ""` satisfies the Schema, and a model asked to
 fix an error it does not have writes the placeholder again, so the repair names it:
 `empty-required` (a required string left empty), `schema-echo-detected` (the Schema copied back as the answer, even when the copy
-parses perfectly), `ambiguous-candidates` (two fragments that fit equally well), `coerced-text-dropped` (a coercion kept part of a value and gave up the text around it), `undeclared-keys-dropped` (a key the level's `additionalProperties` forbids was dropped, with its text in `discarded`). Every decision the
+parses perfectly), `ambiguous-candidates` (two fragments that fit equally well), `coerced-text-dropped` (a coercion kept part of a value and gave up the text around it), `undeclared-keys-dropped` (a key the level's `additionalProperties` forbids was dropped, with its text in `discarded`), `empty-value-created` / `empty-value-dropped` (a field the model named but left empty was given a value, or left out — see `emptyValue`). Every decision the
 repair made is in `flags` — the full list is [`RepairFlag`](https://github.com/isdk/json-repair.js/blob/main/docs/type-aliases/RepairFlag.md) in the API docs — so accepting,
 retrying or escalating is a decision made on evidence, not on "it parsed".
+
+`emptyMembers` points the same report at a place. A flag says a rule ran; it does not say where, and one
+switch set for a whole document cannot answer a question asked member by member. The list names every member
+the input left empty, at the path the answer was built with (`keyMatching` included: the path is the Schema's
+name, which is what `value` holds), and says whether the parse wrote a value into it or the text simply ran
+out behind the key:
+
+```typescript
+const { value, emptyMembers } = await jsonRepairResult('{ S:, L: }', schema)
+// value:        { S: '', L: '' }
+// emptyMembers: [{ path: [], key: 'S', created: true }, { path: [], key: 'L', created: true }]
+```
+
+A caller whose rule is finer than `emptyValue` — the empty shape each declared type implies, one shape per
+field — settles those paths itself after the repair returns. This library reports the members and leaves that
+argument with the party holding the Schema.
 
 ## 🧭 How Property Boundaries Are Detected
 
@@ -363,6 +377,7 @@ escape (`"\xg"`, `"\uZZ"`) decodes nothing in every setting and is left exactly 
 | `onDiscard` | `'report'` | `'throw'` refuses a repair that had to drop prose, a losing fragment, or a sentence a value had swallowed; `'ignore'` drops them without listing them in `RepairResult.discarded`. |
 | `wrapArrays` | `true` | Whether a record the Schema expects inside a list is read as an item: `{ name: Ada }` under an array Schema becomes `[{ name: 'Ada' }]`, and sibling records written side by side become the items. `false` keeps what the document wrote, at the cost of the record's keys no longer being resolved against `items` (no coercion, values can run together). |
 | `dangling` | `true` | Drops a key or separator the output was cut off at (`{"a": 1, "b"` → `{ a: 1 }`), listing the fragment in `discarded` and flagging `dangling-dropped`. `false` keeps the fragment inside the field in front of it. Dropping does not stop the parse: a record written after the closing brace is still read, so under a Schema that expects a list `{"a": 1, "b"} {"c": 2}` becomes `[{ a: 1 }, { c: 2 }]`. Without that declaration the two records are competing fragments, and the loser is reported in `discarded` rather than joined. |
+| `emptyValue` | `'keep'` | What a member the model named but gave no value to comes out as: `'keep'` writes an empty value (`{ V: }` → `{ V: '' }`), `'drop'` leaves the member out, `'null'` writes JSON's null. `"V":` — the same question at the end of the text — follows it too, where `"keep"` leaves a key that holds nothing and `JSON.stringify` then hides. It never touches an `""` the model wrote, and never gives a value to a key the model never mentioned. `dangling` decides whether a member the output never finished exists; this decides the shape of one that exists and carries nothing. Reported as `empty-value-created` or `empty-value-dropped`, and an empty member dropped this way is not listed in `discarded`: no content went with it. A list element the text leaves empty is the same question one level down: `[1,,3]` keeps the position, so nothing behind it shifts, and it holds `null` under `'keep'` and `'null'` (an element has no captured text to keep, and `''` would be indistinguishable from one the model wrote) or is removed under `'drop'` — the compaction this library used to do without saying so. Which members it decided about is listed in `RepairResult.emptyMembers`, at the path the answer holds them under — which is how a caller with a member-by-member rule of its own settles the ones this switch cannot express. |
 | `literals` | `true` | Which bare tokens are read as a literal of another language: `'python'` (`True`/`False`/`None`), `'js'` (`undefined`), `true` for both, `false` or `[]` for neither. A Schema that names a type at the path outranks it, and a quoted `"True"` is always a string. |
 | `comments` | `false` | Which comment styles are skipped between members: `'line'` (`//`), `'block'` (`/* */`, only when closed), `'hash'` (`#`), `true` for all three. Never read inside a string or a bare token, so `https://x` and `#123` are safe at every setting; nor is one read where a value belongs - after a `:` the text is the model's, comment-shaped or not, and can end up inside the value. When one does, the repair flags `comment-in-value`. |
 | `unescapedQuotes` | `'keep'` | Where a quoted value ends when the model left a quote unescaped: `'declared'` uses a Schema-declared member after the quote as the anchor, `'lookahead'` judges by the text alone. `'keep'` infers nothing. |
