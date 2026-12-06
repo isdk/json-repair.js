@@ -8,6 +8,7 @@ import {
 } from './options.js'
 import type {
   CommentStyle,
+  EmptyMember,
   JSONPath,
   LiteralDialect,
   RepairFlag,
@@ -32,29 +33,6 @@ const KEY_PROBE_MAX = 512
 const KEY_PATTERN = new RegExp(
   String.raw`^\s*(?:"((?:\\.|[^"\\]){0,${KEY_PROBE_MAX}})"|'((?:\\.|[^'\\]){0,${KEY_PROBE_MAX}})'|([^\s"',:{}\[\]]{1,${KEY_PROBE_MAX}}))\s*:`
 )
-
-/**
- * A member the input named and left empty: where it lives, and whether the parse wrote a
- * value into it.
- *
- * The parser records these rather than deciding what they should hold. The shape of an absent
- * value is the caller's call ({@link RepairOptions.emptyValue}), and the answer has to be
- * settled once the fragment has won - deciding it during parsing would change how rival
- * fragments score.
- */
-export interface EmptyMember {
-  /** The path of the object holding the member, as the Schema sees it. */
-  path: JSONPath
-  /** The member's name: the key a level declares, or the index of a list element. */
-  key: string | number
-  /**
-   * Whether a value was written into the member (`V:` closed by `}` gives `''`, so `true`) or
-   * whether the input simply ran out behind the key (`{"V":` leaves a key with nothing behind
-   * it, so `false`). An empty list element counts as written: the position itself is something
-   * the repair made.
-   */
-  created: boolean
-}
 
 /**
  * A state-machine based parser that repairs and extracts structured data from broken JSON strings.

@@ -206,8 +206,14 @@ export interface RepairOptions {
    * what a member that is there and carries nothing looks like.
    *
    * Whichever is chosen, the decision is reported: `empty-value-created` or
-   * `empty-value-dropped`. The policy is applied once the answer has been chosen, so it never
-   * moves the choice between rival fragments - those are ranked as they parsed.
+   * `empty-value-dropped`, and the members it was made about in
+   * {@link RepairResult.emptyMembers}. The policy is applied once the answer has been chosen,
+   * so it never moves the choice between rival fragments - those are ranked as they parsed.
+   *
+   * One setting for the whole document is all this can say. A caller whose policy is per member
+   * - the empty shape the declared type implies - reads the list and settles the rest itself,
+   * because the shape it wants lives with the Schema and this library does not own that
+   * argument.
    */
   emptyValue?: EmptyValueMode
 
@@ -450,8 +456,43 @@ export interface ValidationError {
 }
 
 /**
+ * A member the input named and left empty: where it lives, and whether the parse wrote a
+ * value into it.
+ *
+ * The parser records these rather than deciding what they should hold. The shape of an absent
+ * value is the caller's call ({@link RepairOptions.emptyValue}), and the answer has to be
+ * settled once the fragment has won - deciding it during parsing would change how rival
+ * fragments score.
+ *
+ * The list is what lets a caller settle the question per member. {@link RepairOptions.emptyValue}
+ * is one setting for the whole document, so a policy that asks what the **declared type**
+ * implies (`string` -> `""`, `array` -> `[]`, a type with no empty shape -> nothing) can only be
+ * answered by the party holding the Schema - and only with the paths this reports. This library
+ * settles the shapes it can state, names which members it settled, and leaves the argument over
+ * the rest where it belongs.
+ */
+export interface EmptyMember {
+  /** The path of the object holding the member, as the Schema sees it. */
+  path: JSONPath
+  /**
+   * The member's name: the key a level declares, or the index of a list element. A key is the
+   * canonical name the Schema declared, not the spelling in the document - which is what the
+   * answer holds too, so a `keyMatching` match leaves the path resolvable in
+   * {@link RepairResult.value}.
+   */
+  key: string | number
+  /**
+   * Whether a value was written into the member (`V:` closed by `}` gives `''`, so `true`) or
+   * whether the input simply ran out behind the key (`{"V":` leaves a key with nothing behind
+   * it, so `false`). An empty list element counts as written: the position itself is something
+   * the repair made.
+   */
+  created: boolean
+}
+
+/**
  * Everything a repair produced: the value, what was noticed about the input, what still
- * fails against the Schema, and what was discarded to get there.
+ * fails against the Schema, what was discarded to get there, and which members it settled.
  */
 export interface RepairResult<T = any> {
   value: T
@@ -459,4 +500,17 @@ export interface RepairResult<T = any> {
   errors: ValidationError[]
   candidates: JsonCandidate[]
   discarded: string[]
+  /**
+   * The members the input named and left empty, in the order they were read (see
+   * {@link EmptyMember}). `flags` reports `empty-value-created` / `empty-value-dropped` without
+   * saying where, which is enough to notice the decision and not enough to act on it; this is
+   * the where.
+   *
+   * It describes the parse, not the policy: the members are named whichever way
+   * {@link RepairOptions.emptyValue} settled them, and a member `'drop'` removed from `value` is
+   * still listed - at the position the parse wrote, so replaying them walks back to front, as
+   * the settling does. Only the fragment that won is listed. A `created: false` entry names a
+   * key the text ran out behind, which under `'keep'` is present in `value` and holds nothing.
+   */
+  emptyMembers: EmptyMember[]
 }

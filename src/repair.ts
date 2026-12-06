@@ -1,4 +1,4 @@
-import { RepairParser, type EmptyMember } from './parser.js'
+import { RepairParser } from './parser.js'
 import {
   discardedText,
   expectsArrayRoot,
@@ -8,6 +8,7 @@ import { compareScores, looksLikeSchemaEcho, scoreCandidate } from './score.js'
 import { validateValue } from './validate.js'
 import { SchemaWalker } from './walker/index.js'
 import type {
+  EmptyMember,
   JsonCandidate,
   RepairFlag,
   ValidationError,
@@ -72,7 +73,9 @@ export async function jsonRepair(
  * choose between fragments or throw prose away has made decisions the caller should be able
  * to see. `flags`, `errors`, `candidates` and `discarded` are what a caller needs to decide
  * whether to accept the value, hand the `errors` back to the model for another try, or give
- * up and ask a bigger model.
+ * up and ask a bigger model. `emptyMembers` is the same offer pointed at a place: which
+ * members carry a decision this library made on the caller's switch, so a caller whose policy
+ * is finer than the switch can settle the rest itself.
  *
  * @example
  * ```typescript
@@ -125,6 +128,7 @@ export async function jsonRepairResult<T = any>(
       errors: validateValue(fragment.value, walker),
       candidates: [],
       discarded: options.onDiscard === 'ignore' ? [] : discarded,
+      emptyMembers: [...fragment.emptyMembers],
     }
   }
 
@@ -154,6 +158,7 @@ export async function jsonRepairResult<T = any>(
       errors: validateValue(value, walker),
       candidates: [],
       discarded: options.onDiscard === 'ignore' ? [] : discarded,
+      emptyMembers: [...parser.emptyMembers],
     }
   }
 
@@ -235,6 +240,9 @@ export async function jsonRepairResult<T = any>(
     errors: chosen.errors,
     candidates: scored.map((candidate) => candidate.region),
     discarded: options.onDiscard === 'ignore' ? [] : discarded,
+    // The winner's members only: `emptyMembers` is the where behind the `empty-value-*` flags,
+    // and it has to name places in the value the caller is handed.
+    emptyMembers: [...chosen.emptyMembers],
   }
 }
 
