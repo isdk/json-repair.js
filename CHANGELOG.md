@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.3.1](///compare/v0.3.0...v0.3.1) (2026-12-06)
+
+### Features
+
+* **options:** state how a member the model left empty comes out 7653408, closes #3
+* **result:** name the members the repair settled 370ef0b, closes #6, references #6
+
+### Bug Fixes
+
+* **parser:** keep the position of an element the list left empty f70af68, closes #4, references #3
+* **parser:** read a run of separators as one separator a07d104, closes #5
+* **pkg:** stop the release flow from churning generated docs cb19290
+
 ## [0.3.0](///compare/v0.2.0...v0.3.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
